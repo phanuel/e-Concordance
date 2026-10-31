@@ -1,0 +1,92 @@
+<?= $this->extend('layouts/main') ?>
+<?php
+$title = $book['name'];
+if (! $all) {
+    foreach ($groups[$songNumber] as $row) {
+        if ((int) $row['verse'] !== 0) {
+            $title = preg_split('/\r\n|\r|\n/', $row['text'])[0] . ' ...';
+            break;
+        }
+    }
+}
+$this->setData(['title' => $title]);
+?>
+<?= $this->section('content') ?>
+<h1><?= esc($book['name']) ?><?= $all ? '' : ' - n°' . $songNumber ?></h1>
+<?= $this->include('songs/indexes-menu') ?>
+<nav aria-label="Navigation entre les cantiques">
+    <?php if (! $all && $previous !== null): ?>
+        <a rel="prev" href="<?= esc(site_url('songs/read/' . $book['identifier'] . '/' . $previous), 'attr') ?>">Précédent</a>
+    <?php endif ?>
+    <?php foreach ($numbers as $number): ?>
+        <a href="<?= esc($all ? '#song' . $number : site_url('songs/read/' . $book['identifier'] . '/' . $number), 'attr') ?>"
+           <?= $number === $songNumber ? 'aria-current="page"' : '' ?>><?= $number ?></a>
+    <?php endforeach ?>
+    <?php if (! $all && $next !== null): ?>
+        <a rel="next" href="<?= esc(site_url('songs/read/' . $book['identifier'] . '/' . $next), 'attr') ?>">Suivant</a>
+    <?php endif ?>
+    <?php if (! $all): ?>
+        <a href="<?= esc(site_url('songs/readall/' . $book['identifier']), 'attr') ?>">Recueil complet</a>
+    <?php endif ?>
+</nav>
+<?php foreach ($groups as $number => $rows): ?>
+    <section id="song<?= $number ?>" class="<?= $all && $number === $songNumber && $targetVerse === null ? 'selected' : '' ?>">
+        <?php if ($all): ?>
+            <h2>Cantique <?= $number ?></h2>
+            <a href="<?= esc(site_url('songs/read/' . $book['identifier'] . '/' . $number), 'attr') ?>">Détails</a>
+        <?php endif ?>
+        <?php foreach ($rows as $row): ?>
+            <?php
+            $verseNumber = (int) $row['verse'];
+            $anchor = $all ? 'song' . $number . '-verse' . $verseNumber : 'verse' . $verseNumber;
+            $label = $verseNumber === 0 ? 'refrain' : (string) $verseNumber;
+            ?>
+            <p id="<?= esc($anchor, 'attr') ?>" class="verse<?= $number === $songNumber && $verseNumber === $targetVerse ? ' selected' : '' ?>">
+                <a class="verse-number" href="<?= esc(site_url('songs/read/' . $book['identifier'] . '/' . $number . '/' . $verseNumber), 'attr') ?>"><?= esc($label) ?> :</a>
+                <span><?= esc($row['text']) ?></span>
+            </p>
+        <?php endforeach ?>
+    </section>
+<?php endforeach ?>
+<?php if ($song !== null): ?>
+    <aside>
+        <h2>Détails</h2>
+        <?php foreach (['lyrics_author' => 'Paroles', 'lyrics_author2' => 'Autres paroles', 'melody_author' => 'Musique'] as $prefix => $label): ?>
+            <?php if ($song[$prefix . '_id'] !== null): ?>
+                <p><?= esc($label) ?> :
+                    <?= esc(trim(($song[$prefix . '_first_name'] ?? '') . ' ' . ($song[$prefix . '_last_name'] ?? ''))) ?>
+                    <?php if ($song[$prefix . '_birth_year'] !== null || $song[$prefix . '_death_year'] !== null): ?>
+                        (<?= esc($song[$prefix . '_birth_year'] ?? '?') ?> - <?= esc($song[$prefix . '_death_year'] ?? '?') ?>)
+                    <?php endif ?>
+                </p>
+            <?php endif ?>
+        <?php endforeach ?>
+        <?php foreach (['meter' => 'Mètre', 'song_melody_name1' => 'Mélodie', 'song_melody_name2' => 'Autre nom de la mélodie', 'remarks' => 'Remarques', 'melody_remarks' => 'Remarques musicales'] as $field => $label): ?>
+            <?php if ($song[$field] !== null && $song[$field] !== ''): ?>
+                <p class="metadata"><?= esc($label) ?> : <?= esc($song[$field]) ?></p>
+            <?php endif ?>
+        <?php endforeach ?>
+        <?php if ($song['pdf_file'] !== null && $song['pdf_file'] !== ''): ?>
+            <?php if ($partitionAvailable): ?>
+                <p><a href="<?= esc(base_url('pdf/' . $song['pdf_file']), 'attr') ?>">Partition (PDF)</a></p>
+            <?php else: ?>
+                <p>Partition : fichier à transférer avant la mise en ligne.</p>
+            <?php endif ?>
+        <?php endif ?>
+        <?php foreach (['lyrics_author_id' => 'index_authors_lyrics', 'lyrics_author2_id' => 'index_authors_lyrics', 'melody_author_id' => 'index_authors_melodies'] as $field => $path): ?>
+            <?php if ($song[$field] !== null): ?>
+                <a href="<?= esc(site_url('songs/' . $path . '/' . $book['identifier'] . '/' . (int) $song[$field]), 'attr') ?>">Index de cet auteur</a>
+            <?php endif ?>
+        <?php endforeach ?>
+        <?php if ($song['song_meter_id'] !== null): ?>
+            <a href="<?= esc(site_url('songs/index_meters/' . $book['identifier'] . '/' . (int) $song['song_meter_digits'] . '/' . (int) $song['song_meter_id']), 'attr') ?>">Index de ce mètre</a>
+        <?php endif ?>
+        <?php if ($song['song_melody_id'] !== null && $melodyLetter !== null): ?>
+            <a href="<?= esc(site_url('songs/index_melodies/' . $book['identifier'] . '/' . $melodyLetter . '/' . (int) $song['song_melody_id']), 'attr') ?>">Index de cette mélodie</a>
+        <?php endif ?>
+    </aside>
+<?php endif ?>
+<?php if ($songNumber !== null && ($all || $targetVerse !== null)): ?>
+    <script src="<?= esc(base_url('js/song-reading.js'), 'attr') ?>" defer></script>
+<?php endif ?>
+<?= $this->endSection() ?>

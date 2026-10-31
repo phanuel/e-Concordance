@@ -1,0 +1,50 @@
+body {
+    max-width: 70rem;
+    margin: auto;
+    padding: 1rem;
+    font: 1.1rem/1.6 system-ui, sans-serif;
+    color: #202020;
+}
+
+a {
+    color: #174f85;
+}
+
+nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem;
+    margin: 1rem 0;
+}
+
+[aria-current="page"] {
+    font-weight: bold;
+}
+
+.verse {
+    display: flex;
+    gap: 1rem;
+    padding: .25rem;
+    scroll-margin-top: 3rem;
+}
+
+.verse-number {
+    min-width: 2rem;
+}
+
+.verse span {
+    white-space: pre-wrap;
+}
+
+.selected {
+    background: #fff1b8;
+}
+
+.chapter-heading {
+    white-space: pre-wrap;
+    font-size: .9em;
+}
+
+.metadata {
+    white-space: pre-wrap;
+}

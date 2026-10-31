@@ -1,0 +1,407 @@
+# e-Concordance : migration vers CodeIgniter 4
+
+Application de préproduction indépendante de l'application CodeIgniter 2 située
+dans les dossiers voisins `application/` et `public/`. Ne pas remplacer le site
+en production par ce socle : l'accueil, l'index biblique et la lecture sont
+disponibles, ainsi que la lecture, les index et la recherche des cantiques.
+Les actualités et le contact sont également disponibles. La bascule publique
+attend la validation des données, des partitions et de la configuration SMTP.
+
+## Développement local
+
+PHP 8.3 ou plus récent est recommandé, avec `intl`, `mbstring`, `mysqli`,
+`mysqlnd`, `curl`, `dom`, `xml` et `zip`. Le framework exige au minimum PHP 8.2.
+Les dépendances sont verrouillées dans `composer.lock`.
+
+Depuis ce dossier :
+
+```sh
+composer install
+cp .env.example .env
+php spark serve --host 127.0.0.1 --port 8080
+```
+
+Ouvrir `http://localhost:8080/`. Le fichier `.env` reste ignoré par Git.
+Le mode `production` est le défaut volontaire du modèle. Pour déboguer localement,
+changer `CI_ENVIRONMENT` en `development` dans `.env`, jamais sur un site public.
+L'accueil fonctionne sans connexion à une base.
+
+```sh
+vendor/bin/phpunit --no-coverage tests/feature/HomeTest.php tests/feature/ContactTest.php tests/unit/HealthTest.php
+composer validate --strict
+```
+
+Les tests d'exemple fournis par le générateur ne valident pas le métier historique.
+La lecture est testée sur MariaDB avec le schéma réel et des textes fictifs.
+La recherche est testée sur le même schéma avec un dictionnaire de flexions fictif.
+
+## Lecture de la Bible
+
+Routes conservées : `/bible`, `/bible/index`, `/bible/read`,
+`/bible/read/{livre}`, `/bible/read/{livre}/{chapitre}` et
+`/bible/read/{livre}/{chapitre}/{verset}`. Le défaut reste Genèse 1.
+L'index distingue les deux testaments ; les versets sont ordonnés par numéro,
+avec les en-têtes de numéro zéro avant le texte. La navigation conserve
+les liens par chapitre, et le ciblage d'un verset garde un lien canonique
+vers le chapitre.
+
+Les textes sont désormais échappés comme du texte, et non exécutés comme du HTML.
+Les accents, crochets et retours à la ligne sont conservés. La mise en évidence
+et le défilement du verset utilisent du JavaScript natif, sans jQuery.
+Les livres, chapitres ou versets invalides renvoient une 404.
+Un index vide ou un chapitre déclaré mais sans données renvoie une 503 journalisée,
+au lieu d'une page de lecture vide présentée comme un succès. Les erreurs de
+connexion restent des erreurs serveur, journalisées par le framework.
+
+### Tests MariaDB
+
+L'export fourni contient uniquement la structure, sans `INSERT` de données.
+Ne pas en déduire que les textes réels ont été validés.
+Importer cette structure dans une base **jetable** nommée
+`econcordance_read_tests`, en adaptant le `DEFINER` des vues.
+Les tests effacent et repeuplent quatre tables bibliques avec des textes fictifs ;
+un garde-fou refuse tout autre nom de base et tout préfixe.
+Ne jamais utiliser une base contenant des données à conserver.
+
+Configurer le groupe `database.tests.*` par variables d'environnement (ou dans
+le `.env` local ignoré), puis lancer depuis ce dossier :
+
+```sh
+env 'database.tests.DBDriver=MySQLi' \
+    'database.tests.hostname=localhost' \
+    'database.tests.database=econcordance_read_tests' \
+    'database.tests.username=UTILISATEUR_LOCAL' \
+    'database.tests.DBPrefix=' \
+    vendor/bin/phpunit --no-coverage \
+    tests/feature/HomeTest.php tests/feature/BibleReadingTest.php \
+    tests/feature/SongReadingTest.php tests/feature/SongIndexesTest.php \
+    tests/feature/SearchTest.php tests/feature/NewsTest.php \
+    tests/feature/ContactTest.php tests/unit/HealthTest.php
+```
+
+Fournir le mot de passe éventuel via la configuration locale, pas dans une
+commande partagée ou versionnée. Le groupe de tests est choisi automatiquement
+par le framework en environnement `testing` ; les paramètres `default` ne sont
+pas utilisés.
+
+## Lecture des cantiques
+
+Routes conservées : `/songs/read/{recueil}/{numéro?}/{strophe?}` et
+`/songs/readall/{recueil}/{numéro?}/{strophe?}`, avec l'alias historique `readAll`.
+Le cantique individuel par défaut reste le numéro 1 ; la lecture intégrale sans
+numéro affiche le recueil sans ciblage. La strophe zéro désigne le refrain,
+placé après la première strophe et avant la deuxième.
+
+La navigation utilise les numéros réellement présents, sans supposer un total
+de 271 ni des numéros contigus. La lecture intégrale possède des ancres uniques
+par cantique et strophe, et des liens de navigation natifs. Les métadonnées des
+deux auteurs des paroles, de la musique, des mètres, des mélodies et des remarques
+sont affichées en texte échappé et reliées aux index correspondants.
+Le titre utilise la première ligne de la première strophe, même sans retour à
+la ligne. Les deux modes filtrent les textes français comme l'application initiale.
+
+Les fichiers PDF ne sont pas dans le dépôt disponible. Copier les partitions dans
+`public/pdf/`, en conservant les noms présents dans `songs.pdf_file`. Un lien
+« Partition (PDF) » apparaît automatiquement sur la page individuelle seulement
+si le fichier est lisible et reste dans ce dossier après résolution des liens
+symboliques. Sinon, la partition est signalée comme restant à transférer, sans
+proposer de lien cassé. Les noms simples ASCII terminant par `.pdf` (casse
+indifférente) sont acceptés, sans sous-dossier ni `..`, comme pour les redirections
+historiques. Les références invalides sont journalisées. Le contrôle
+`concordance:preflight` utilise la même vérification.
+Cette vérification ne valide pas le contenu PDF ; transférer uniquement des
+partitions de confiance, vérifier leur ouverture et leur accès HTTP sur alwaysdata.
+Leur transfert et la validation des liens sont un préalable à la bascule publique.
+Un recueil connu mais vide, ou des textes français manquants pour un cantique
+déclaré, provoquent une 503 journalisée. Les cibles inexistantes provoquent une 404.
+
+`SongReadingTest` utilise le même schéma MariaDB réel et la même base jetable
+que les tests bibliques. Ses fixtures effacent les tables `song_verses`, `songs`,
+`hymn_books`, `languages`, `persons`, `song_meters` et `song_melodies`.
+Ne pas lancer ces tests sur des données à conserver.
+Les tests PDF créent et retirent uniquement leurs fichiers fictifs temporaires ;
+ils vérifient le lien en HTTPS et sous-dossier, le transfert puis la suppression,
+les références absentes ou invalides et les liens symboliques hors du dossier.
+
+```sh
+# Avec le groupe database.tests configuré sur la base jetable :
+vendor/bin/phpunit --no-coverage tests/feature/SongReadingTest.php \
+    tests/feature/LegacyTest.php tests/unit/PartitionsTest.php
+```
+
+## Index des cantiques et export
+
+Les routes historiques `songs/index`, `songs/index_authors_lyrics`,
+`songs/index_authors_melodies`, `songs/index_melodies`, `songs/index_meters`
+et `songs/index_csv` sont disponibles avec leur identifiant de recueil.
+Les valeurs par défaut restent la lettre `a` et quatre chiffres pour les mètres.
+Les liens ciblant un auteur, une mélodie ou un mètre conservent leurs ancres,
+la mise en évidence et une URL canonique sans le ciblage.
+Une sélection valide sans résultat affiche un état vide explicite ; un identifiant
+ou une cible inexistante retourne une 404.
+
+Le tri et le filtrage alphabétique restent insensibles aux accents et à la casse
+via MariaDB, avec conversion de comparaison vers `utf8mb4` sans modifier les
+tables. Les débuts de strophes entre guillemets doubles sont inclus, les refrains
+et les langues autres que le français sont exclus. La première ligne est
+conservée même sans retour à la ligne. Les liens portent vers la bonne strophe.
+Toutes les lettres sont accessibles, et les choix de mètres reflètent les données.
+
+Les index de métadonnées regroupent les deux auteurs des paroles et les différentes
+mélodies d'un même auteur, sans dupliquer les numéros de cantiques. Ils utilisent
+des requêtes groupées plutôt qu'une requête par ligne. Les liens vers les index
+sont disponibles depuis les pages de lecture.
+
+Le CSV conserve trois colonnes sans en-tête : texte suivi de `...`, numéro de
+cantique, numéro de strophe ; séparateur `;`, guillemets doublés et encodage UTF-8.
+Il est généré lettre par lettre dans l'ordre historique. Les cellules textuelles
+commençant par un opérateur de formule de tableur sont préfixées d'une apostrophe.
+Les textes restent fictifs dans `SongIndexesTest` : la comparaison sur les données
+réelles et le rendu visuel restent à valider avant la bascule.
+
+## Recherche biblique et des cantiques
+
+Routes : `/bible/search` et `/songs/search/{recueil}`.
+Paramètres GET conservés : `query`, `mode` (`and`, `literal`, `verb`),
+`cs=on`, `as=on` et `page`. L'accueil et les pages de lecture/index y donnent accès.
+Une recherche vide affiche le formulaire et l'aide sans interroger les textes.
+Les résultats bibliques recherchent `text_strict`, mais affichent `text`.
+Les cantiques recherchent `text` dans le recueil demandé, uniquement en français,
+avec les refrains inclus comme dans la recherche historique.
+
+- Par mots : mots entiers, ordre indifférent, ponctuation courante ignorée.
+- Chaîne de caractères : portion contiguë de texte.
+- Verbe : un infinitif accentué, puis ses flexions via `verbs_flections_v`.
+  Les homographes restent indiscernables ; les flexions conservent leurs accents
+  même si l'option d'accentuation insensible est sélectionnée.
+
+Les options de casse et d'accents sont indépendantes en mode mots. La combinaison
+casse sensible / accents insensibles du mode chaîne reste rejetée explicitement,
+comme dans l'ancienne application. Les comparaisons utilisent MariaDB avec du
+texte UTF-8, sans conversion destructive vers latin1. La recherche est actuellement
+validée sur MariaDB 10.11 ; la compatibilité REGEXP avec MySQL 8 n'est pas affirmée.
+
+Les limites sont explicites : 500 caractères UTF-8, 32 termes en mode mots,
+page entre 1 et 1000000 et existante dans les résultats. Les paramètres composites,
+les options inconnues, les verbes inconnus et les requêtes invalides retournent
+une 422 avec message dans le formulaire et journalisation sans texte utilisateur.
+Les pannes de base restent des erreurs serveur, pas des résultats vides.
+La pagination reste de 25 versets bibliques ou 10 strophes, avec les mêmes critères
+de tri et des liens conservant toutes les options. Un nombre entier positif
+correspondant à un cantique du recueil redirige vers sa lecture.
+
+Corrections intentionnelles des défauts historiques, couvertes par les tests :
+les termes ne sont plus exécutés comme des expressions régulières, `%` et `_`
+ne sont plus des jokers en mode chaîne, les majuscules sont correctement traitées
+en recherche insensible à la casse, et les mots séparés par des retours à la ligne
+peuvent correspondre. Le surlignage échappe le texte avant de produire les marques
+HTML et respecte les termes, accents et limites de mots. Le comptage utilise
+`COUNT(*)` au lieu de `SQL_CALC_FOUND_ROWS`/`FOUND_ROWS`.
+
+`SearchTest` couvre les options de sensibilité, les trois modes, les flexions,
+les frontières de mots, le surlignage, la pagination et les rejets. Il compare
+aussi une recherche ordinaire à la requête SQL historique. Les fixtures effacent
+les tables des fixtures de lecture ainsi que `verbs_flections` et `verbs_infinitive`,
+uniquement dans la base jetable imposée. La parité complète et les performances
+sur les textes réels restent à mesurer avant la mise en production.
+
+## Actualités et contact
+
+`/index/news` conserve le tri décroissant et les dates françaises. Les versions
+sont facultatives et les actualités vides ont un état explicite. La recette réelle
+a identifié des listes et liens HTML dans quatre actualités. `NewsContent` conserve
+les listes, paragraphes, emphases et liens HTTP(S) ou relatifs ; il supprime les
+scripts, les attributs événementiels et les URL dangereuses. Les autres textes
+sont échappés. `NewsTest` efface uniquement `news` dans la base jetable imposée.
+
+`/index/contact` accepte GET et POST et conserve les noms historiques des champs :
+`firstname` (nom), `lastname` (prénom), `email`, `email2`, `message`, `nickname`.
+Le champ `nickname`, invisible pour les visiteurs, reste un piège antispam.
+Les coordonnées refusent les retours à la ligne ; les e-mails doivent être valides
+et identiques. Limites : 100 caractères pour les noms, 254 pour l'adresse,
+10000 pour le message. Une validation refusée renvoie une 422 avec erreurs.
+Le formulaire et ses soumissions sont protégés par le filtre CSRF du framework ;
+un jeton absent ou invalide renvoie une 403, sans redirection silencieuse.
+
+Configurer les paramètres `email.*` du modèle `.env.example` dans le `.env`
+non versionné : serveur, port, chiffrement, compte SMTP renouvelé, expéditeur
+du domaine et destinataire unique. Aucun secret historique n'est repris.
+Le visiteur est placé dans `Reply-To`, jamais dans l'expéditeur SMTP.
+Les messages sont envoyés en texte brut. Configuration incomplète ou envoi refusé :
+réponse 503, erreur visible et journalisation sans contenu ni coordonnées du visiteur.
+La confirmation de succès apparaît seulement après un retour positif du transport ;
+cela confirme la soumission SMTP, pas la réception finale dans la boîte destinataire.
+
+`ContactTest` teste les envois par doublure de la bibliothèque Email, sans SMTP réel,
+avec les scénarios de succès, échec, configuration absente, validation, antispam,
+échappement et CSRF. Tester ensuite un envoi manuel avec le SMTP de préproduction,
+ainsi que SPF/DKIM/DMARC et la réception, avant d'ouvrir le formulaire au public.
+Une protection antispam et des limites de débit supplémentaires pourront être
+ajoutées selon l'exposition réelle ; le piège et CSRF ne remplacent pas un
+contrôle d'accès sur la préproduction.
+
+## Base existante : inventaire initial
+
+L'export fourni provient de MariaDB 10.11.18. Il contient les vues utilisées
+par l'application :
+
+- `bible_books_v`, `bible_verses_v` ;
+- `songs_v`, `song_verses_v` ;
+- `lyrics_authors_v`, `melodies_authors_v` ;
+- `song_melodies_v`, `song_meters_v` ;
+- `verbs_flections_v`.
+
+Les principales tables consultées directement sont `hymn_books`, `songs` et
+`news`. Le dump contient aussi les tables sous-jacentes aux vues.
+Ne pas versionner cet export et ne pas l'importer dans la base de production.
+
+Avant la migration des modèles :
+
+1. Créer une base de préproduction dédiée, avec un utilisateur limité à cette base.
+2. Importer une copie vérifiée de l'export. Les vues portent un `DEFINER` propre
+   à l'ancien compte : adapter leur propriétaire au compte cible, en vérifiant
+   les droits et le choix de `SQL SECURITY`. Ne pas modifier l'export original.
+3. Vérifier que les neuf objets ci-dessus sont bien des vues après l'import :
+   le dump contient aussi leurs tables temporaires de remplacement.
+4. Comparer les nombres de lignes et les textes entre la source et la copie.
+5. Renseigner uniquement la copie dans les paramètres `database.default.*`
+   du fichier `.env`.
+
+Conserver les jeux de caractères et collations des données importées dans cette
+première étape. Une conversion éventuelle vers `utf8mb4` doit être validée
+séparément, notamment pour les accents, la casse et les tris.
+
+## Préproduction sur alwaysdata Small
+
+La cible retenue est un site PHP, sans Node.js ni processus applicatif permanent.
+Les paramètres du compte et de l'offre doivent être vérifiés dans le panneau
+alwaysdata ; aucun déploiement distant n'a encore été effectué.
+
+1. Choisir PHP 8.3 ou plus récent, compatible avec le framework verrouillé,
+   et vérifier les extensions nécessaires.
+2. Installer les dépendances depuis le verrou :
+   `composer install --no-dev --prefer-dist --optimize-autoloader`.
+   À défaut de Composer sur l'hébergement, construire le paquet localement
+   avec une version PHP compatible et transférer également `vendor/`.
+3. Configurer la racine documentaire du site vers **`modern/public/`**, jamais
+   vers la racine du dépôt ou `modern/`.
+4. Créer `.env` hors de `public/` avec `CI_ENVIRONMENT = production`,
+   l'URL HTTPS de préproduction et les paramètres de la base dédiée.
+5. Donner au processus PHP les droits d'écriture sur `writable/`, sans droits
+   universels `777`. Vérifier les règles de réécriture Apache de `public/.htaccess`.
+6. Protéger le site de préproduction par un contrôle d'accès côté hébergeur.
+   L'accueil porte aussi `noindex, nofollow`, ce qui n'est pas un contrôle d'accès.
+7. Tester l'accueil et les réponses 404 ; vérifier que `.env`, `app/`, `vendor/`
+   et l'export SQL ne sont pas accessibles par HTTP.
+
+Ne pas copier les secrets de l'ancienne application. Renouveler le secret SMTP
+historique avant la migration du contact.
+
+## Prochain lot
+
+Valider toutes les fonctionnalités sur une copie contenant les textes réels,
+les actualités, les flexions et les partitions ; configurer et vérifier SMTP.
+Préserver les URL historiques.
+Le moteur migré utilise `REGEXP`, des comparaisons UTF-8 et les flexions verbales :
+ne pas le remplacer par `FULLTEXT` sans tests d'équivalence.
+La bascule publique attendra la validation de toutes ces fonctionnalités.
+
+## Recette locale sur les données réelles
+
+Le 31 octobre 2026, l'export complet fourni a été importé dans une instance
+MariaDB privée sans écoute réseau. L'export original n'a pas été modifié ni
+versionné. Les propriétaires des vues ont été adaptés dans le flux d'import.
+La base de recette est séparée de la base des fixtures destructives.
+
+Volumes constatés : 66 livres, 31229 lignes bibliques (en-têtes inclus),
+370 cantiques, 3426 strophes dans les vues, 359466 lignes de flexions et
+5 actualités. Les textes bibliques et de cantiques ne contiennent pas de balises HTML.
+
+La suite en lecture seule `acceptance/RealDataTest.php` vérifie tous les chapitres
+déclarés, les 66 pages initiales de livres, les 370 lectures individuelles,
+les recueils complets, les principales pages d'index et exports, et des recherches
+de référence comparées au SQL historique, y compris les flexions de `jaillir`.
+Elle impose le nom `econcordance_acceptance` et un préfixe vide.
+
+Pour la reproduire, importer une copie complète dans une base privée portant ce
+nom, configurer le groupe `database.tests.*` vers cette copie, puis lancer :
+
+```sh
+env 'database.tests.database=econcordance_acceptance' \
+    'database.tests.DBDriver=MySQLi' 'database.tests.DBPrefix=' \
+    vendor/bin/phpunit --no-coverage acceptance/RealDataTest.php
+```
+
+Renseigner aussi l'hôte et l'utilisateur locaux du groupe de tests. Ne pas lancer
+les tests de fixtures sur cette copie : ils exigent une autre base.
+Le serveur temporaire utilisé pour la recette est arrêté et sa base supprimée
+après validation ; aucune connexion à alwaysdata n'a été effectuée.
+
+Mesures ponctuelles locales (comptage et première page compris) :
+`sentinelle nuit` par mots : 2 résultats, environ 271 ms ;
+`continuel` en chaîne : 112 résultats, environ 244 ms ;
+`jaillir` en verbes : 14 résultats, environ 261 ms.
+Le mode verbe était à environ 2463 ms avant de regrouper les flexions dans une
+seule expression régulière ; les résultats restent vérifiés par comparaison.
+Ce ne sont ni des mesures sous charge ni une garantie sur le mutualisé.
+
+Restent à valider : toutes les combinaisons de recherche sur le corpus réel,
+les performances sur alwaysdata, la recette visuelle, les redirections sur l'hébergement,
+les partitions PDF et la réception SMTP. Le domaine de production ne doit pas
+encore être basculé.
+
+## Redirections historiques
+
+Les chemins de l'ancien `.htaccess` sont pris en charge par des routes explicites :
+`bible/index.php`, `contact.php`, `hymnes-et-cantiques[/index.php]`,
+`cantiques-enfants[/index.php]` et leurs `partitions_pdf/{fichier.pdf}`.
+Les anciens chemins `old_urls_redirect/{bible,hetc,cpe}.php` sont également repris.
+Les paramètres historiques `page`, `lettre`, `no`, `chiffres` et `partition`
+produisent une redirection 301 vers l'URL moderne, construite avec `app.baseURL`.
+Aucun préfixe `/e-concordance/`, hôte ou protocole HTTP n'est codé en dur.
+Si le déploiement est dans un sous-dossier, celui-ci doit figurer dans `app.baseURL`.
+
+Les lettres majuscules deviennent minuscules ; les numéros sont validés selon
+les limites du schéma. Les paramètres composites et chemins de partition invalides
+retournent une 404 au lieu de construire une destination arbitraire.
+Les noms PDF historiques acceptés sont simples, sans sous-dossier ni `..`.
+Les redirections PDF sont prêtes, mais leurs destinations restent indisponibles
+jusqu'au transfert des partitions. La page de lecture continue à signaler ce manque.
+`LegacyTest` valide les destinations et statuts sans base ni envoi de courriel.
+
+## Contrôle avant déploiement
+
+Depuis le dossier de l'application configurée pour la préproduction :
+
+```sh
+php spark concordance:preflight
+```
+
+La commande vérifie l'environnement, l'URL HTTPS, les extensions, les répertoires
+inscriptibles, la présence de la configuration SMTP, les principales vues et données,
+et les fichiers PDF référencés. Elle ne modifie aucune table et n'envoie aucun message.
+Elle consulte la base configurée : ne l'exécuter qu'avec la configuration de
+préproduction voulue. Une condition manquante produit un code de sortie non nul.
+Aucun paramètre secret ni contenu de la base n'est affiché.
+
+Ce contrôle ne garantit pas la réception SMTP, la validité du document PDF,
+la conformité de toutes les vues ni l'accessibilité HTTP. Il ne constitue pas une
+autorisation de basculer le domaine. Vérifier manuellement sur alwaysdata :
+
+1. Créer un site PHP de préproduction et une base séparés, avec accès restreint.
+2. Choisir une version PHP compatible ; installer depuis `composer.lock` sans
+   dépendances de développement.
+3. Pointer le site vers `modern/public/` ; aucun export SQL ne doit être dans ce dossier.
+4. Fournir les paramètres de base et SMTP dans `.env`, avec URL HTTPS correcte.
+5. Importer la copie SQL adaptée, transférer les partitions, puis exécuter le contrôle.
+6. Tester les redirections 301 et leurs destinations, les fichiers privés inaccessibles,
+   la recherche et le contact avec CSRF. Vérifier la réception d'un message réel.
+7. Faire la recette visuelle desktop/mobile et mesurer les temps sur le mutualisé.
+8. Avant la bascule, sauvegarder le site et la base, préparer le retour arrière.
+
+Les instructions alwaysdata décrivent les actions à effectuer dans le compte :
+aucun site, base ni configuration distante n'a été créé automatiquement.
+
+Le contrôle local sur la copie réelle a confirmé la présence des principales vues
+et données et détecté **367 partitions référencées mais absentes**, ainsi que la
+configuration SMTP manquante. Il a retourné un code de sortie 1, comme attendu.

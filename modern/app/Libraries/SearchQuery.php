@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Libraries;
+
+use InvalidArgumentException;
+
+final class SearchQuery
+{
+    public function __construct(
+        public readonly string $text,
+        public readonly string $mode,
+        public readonly bool $caseSensitive,
+        public readonly bool $accentsSensitive,
+        public readonly int $page,
+    ) {
+        if (! mb_check_encoding($text, 'UTF-8') || mb_strlen($text) > 500) {
+            throw new InvalidArgumentException('La recherche doit contenir au maximum 500 caractères UTF-8 valides.');
+        }
+        if (! in_array($mode, ['and', 'literal', 'verb'], true)) {
+            throw new InvalidArgumentException('Mode de recherche inconnu.');
+        }
+        if ($page < 1 || $page > 1000000) {
+            throw new InvalidArgumentException('Le numéro de page doit être compris entre 1 et 1000000.');
+        }
+        if ($mode === 'literal' && $caseSensitive && ! $accentsSensitive) {
+            throw new InvalidArgumentException("Ce mode de recherche ne supporte pas la casse sensible avec l'accentuation insensible.");
+        }
+    }
+
+    /** @param array<string, mixed> $params */
+    public static function fromArray(array $params): self
+    {
+        foreach (['query', 'mode', 'cs', 'as', 'page'] as $key) {
+            if (isset($params[$key]) && ! is_string($params[$key])) {
+                throw new InvalidArgumentException('Les paramètres de recherche doivent être des valeurs simples.');
+            }
+        }
+        foreach (['cs', 'as'] as $key) {
+            if (isset($params[$key]) && ! in_array($params[$key], ['', 'on'], true)) {
+                throw new InvalidArgumentException('Option de recherche invalide.');
+            }
+        }
+        $page = $params['page'] ?? '1';
+        $page = $page === '' ? '1' : $page;
+        if (! ctype_digit($page) || strlen($page) > 7) {
+            throw new InvalidArgumentException('Numéro de page invalide.');
+        }
+
+        return new self($params['query'] ?? '', $params['mode'] ?? 'and',
+            ($params['cs'] ?? '') === 'on', ($params['as'] ?? '') === 'on', (int) $page);
+    }
+
+    /** @return array<string, string|int> */
+    public function parameters(int $page): array
+    {
+        return [
+            'query' => $this->text, 'mode' => $this->mode,
+            'cs' => $this->caseSensitive ? 'on' : '',
+            'as' => $this->accentsSensitive ? 'on' : '', 'page' => $page,
+        ];
+    }
+}

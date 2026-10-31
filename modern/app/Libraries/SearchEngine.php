@@ -1,0 +1,149 @@
+<?php
+
+namespace App\Libraries;
+
+use CodeIgniter\Database\BaseConnection;
+use Config\Database;
+use InvalidArgumentException;
+use Normalizer;
+use RuntimeException;
+
+final class SearchEngine
+{
+    private BaseConnection $db;
+
+    public function __construct(?BaseConnection $db = null)
+    {
+        $this->db = $db ?? Database::connect();
+    }
+
+    /** @return array{results: list<array<string, mixed>>, count: int, perPage: int, pattern: string, forms: list<string>} */
+    public function search(SearchQuery $query, ?string $bookName = null): array
+    {
+        $text = Normalizer::normalize($query->text, Normalizer::FORM_C);
+        if ($text === false) {
+            throw new RuntimeException('Unable to normalize search input.');
+        }
+        $words = $query->mode !== 'literal';
+        $forms = [];
+        $accentsSensitive = $query->accentsSensitive;
+        if ($words) {
+            $text = str_replace(['.', ',', '!', '?', ':', ';', '(', ')'], '', $text);
+            $terms = preg_split('/\s+/u', trim($text), -1, PREG_SPLIT_NO_EMPTY);
+            if ($terms === false || $terms === [] || count($terms) > 32) {
+                throw new InvalidArgumentException('La recherche par mots doit contenir entre 1 et 32 termes.');
+            }
+        } else {
+            if (trim($text) === '') {
+                throw new InvalidArgumentException('Saisissez un texte à rechercher.');
+            }
+            $terms = [$text];
+        }
+        if ($query->mode === 'verb') {
+            if (count($terms) !== 1) {
+                throw new InvalidArgumentException("Ce mode de recherche n'accepte qu'un seul terme à la fois.");
+            }
+            $infinitive = $query->caseSensitive ? $terms[0] : mb_strtolower($terms[0], 'UTF-8');
+            $rows = $this->db->query(
+                'SELECT DISTINCT stem, ending FROM verbs_flections_v
+                 WHERE CONVERT(verb USING utf8mb4) COLLATE utf8mb4_bin = ?
+                 ORDER BY LENGTH(ending) DESC, stem, ending',
+                [$infinitive],
+            )->getResultArray();
+            if ($rows === []) {
+                throw new InvalidArgumentException("Verbe inconnu. Saisissez sa forme infinitive avec ses accents.");
+            }
+            $forms = array_values(array_unique(array_map(
+                static fn (array $row): string => $row['stem'] . $row['ending'],
+                $rows,
+            )));
+            $terms = array_values(array_unique(array_merge([$infinitive], $forms)));
+            $accentsSensitive = true;
+        }
+
+        $table = $bookName === null ? 'bible_verses_v' : 'song_verses_v';
+        $field = $bookName === null ? 'text_strict' : 'text';
+        $field = $query->caseSensitive ? $field : 'LOWER(' . $field . ')';
+        $field = 'CONVERT(' . $field . ' USING utf8mb4) COLLATE utf8mb4_bin';
+        $clauses = [];
+        $params = [];
+        $patterns = [];
+        $sqlPatterns = [];
+        foreach ($terms as $term) {
+            $patterns[] = $this->pattern($term, $accentsSensitive);
+            $sqlTerm = $query->caseSensitive ? $term : mb_strtolower($term, 'UTF-8');
+            $pattern = $this->pattern($sqlTerm, $accentsSensitive);
+            $sqlPatterns[] = $pattern;
+            $clauses[] = $field . ' REGEXP ?';
+            $params[] = $words ? '[[:<:]](' . $pattern . ')[[:>:]]' : $pattern;
+        }
+        if ($query->mode === 'verb') {
+            $clauses = [$field . ' REGEXP ?'];
+            $params = ['[[:<:]](' . implode('|', $sqlPatterns) . ')[[:>:]]'];
+        }
+        $where = '(' . implode($query->mode === 'verb' ? ' OR ' : ' AND ', $clauses) . ')';
+        if ($bookName !== null) {
+            $where .= " AND hymn_book_name = ? AND language_abbreviation = 'FR'";
+            $params[] = $bookName;
+        }
+        $count = (int) $this->db->query('SELECT COUNT(*) AS count FROM ' . $table . ' WHERE ' . $where, $params)
+            ->getRowArray()['count'];
+        $perPage = $bookName === null ? 25 : 10;
+        if ($query->page > max(1, (int) ceil($count / $perPage))) {
+            throw new InvalidArgumentException('Cette page de résultats n’existe pas.');
+        }
+        $order = $bookName === null ? 'global_book_id, chapter, verse, bible_verse_id' : 'song_number, verse';
+        $results = $this->db->query(
+            'SELECT * FROM ' . $table . ' WHERE ' . $where . ' ORDER BY ' . $order
+            . ' LIMIT ' . $perPage . ' OFFSET ' . (($query->page - 1) * $perPage),
+            $params,
+        )->getResultArray();
+        $pattern = '(' . implode('|', $patterns) . ')';
+        if ($words) {
+            $pattern = '(?<![\p{L}\p{N}_])' . $pattern . '(?![\p{L}\p{N}_])';
+        }
+
+        return [
+            'results' => $results, 'count' => $count, 'perPage' => $perPage,
+            'pattern' => '~' . $pattern . '~u' . ($query->caseSensitive ? '' : 'i'), 'forms' => $forms,
+        ];
+    }
+
+    public static function highlight(string $text, string $pattern): string
+    {
+        $matched = preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE);
+        if ($matched === false) {
+            throw new RuntimeException('Unable to highlight search results: ' . preg_last_error_msg());
+        }
+        $html = '';
+        $offset = 0;
+        foreach ($matches[0] as [$match, $position]) {
+            $html .= esc(substr($text, $offset, $position - $offset)) . '<mark>' . esc($match) . '</mark>';
+            $offset = $position + strlen($match);
+        }
+
+        return $html . esc(substr($text, $offset));
+    }
+
+    private function pattern(string $text, bool $accentsSensitive): string
+    {
+        if ($accentsSensitive) {
+            return preg_quote($text, '~');
+        }
+        $groups = ['aáàâäãå', 'eéèêë', 'iíìîï', 'oóòôöõ', 'uúùûü', 'cç', 'nñ', 'yýÿ'];
+        $map = [];
+        foreach ($groups as $group) {
+            foreach ([$group, mb_strtoupper($group, 'UTF-8')] as $characters) {
+                foreach (mb_str_split($characters) as $character) {
+                    $map[$character] = '[' . $characters . ']';
+                }
+            }
+        }
+        $pattern = '';
+        foreach (mb_str_split($text) as $character) {
+            $pattern .= $map[$character] ?? preg_quote($character, '~');
+        }
+
+        return $pattern;
+    }
+}
