@@ -47,9 +47,8 @@ if (getcwd() . DIRECTORY_SEPARATOR !== FCPATH) {
  */
 
 // LOAD OUR PATHS CONFIG FILE
-// This is the line that might need to be changed, depending on your folder structure.
-require FCPATH . '../../../src/ec/Config/Paths.php';
-// ^^^ Change this line if you move your application folder
+$localPaths = FCPATH . '../app/Config/Paths.php';
+require is_file($localPaths) ? $localPaths : FCPATH . '../../../src/ec/Config/Paths.php';
 
 $paths = new Paths();
 

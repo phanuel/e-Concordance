@@ -26,6 +26,25 @@ Le mode `production` est le défaut volontaire du modèle. Pour déboguer locale
 changer `CI_ENVIRONMENT` en `development` dans `.env`, jamais sur un site public.
 L'accueil fonctionne sans connexion à une base.
 
+La lecture, les index, les actualités et les recherches nécessitent une copie
+MariaDB contenant les données et les vues décrites dans « Base existante ».
+Renseigner `database.default.*` dans le `.env` local avec un compte limité à
+cette copie. Un export contenant uniquement la structure ne suffit pas. Si le
+compte utilise l'authentification `unix_socket`, PHP doit être lancé par
+l'utilisateur Linux associé ; pour `localhost`, MySQLi utilise le socket local.
+Ne pas réutiliser les identifiants de production.
+
+Dans cette arborescence, CodeIgniter utilise `modern/writable/` pour le cache,
+les journaux et les sessions. Ce dossier et ses sous-dossiers `cache/`, `logs/`
+et `session/` doivent exister et être accessibles en écriture par l'utilisateur
+qui exécute PHP. Sur le serveur, si l'application est installée dans
+`src/ec/Config/` avec le répertoire public séparé, le chemin reste
+`var/ec/writable/` à la racine de cette installation ; créer les mêmes
+sous-dossiers et accorder les droits à l'utilisateur PHP, sans utiliser `777`.
+Le choix dépend de l'emplacement de `spark`, pas de l'existence du dossier
+writable : une configuration incorrecte ne bascule pas silencieusement vers
+un autre emplacement.
+
 ```sh
 vendor/bin/phpunit --no-coverage tests/feature/HomeTest.php tests/feature/ContactTest.php tests/unit/HealthTest.php
 composer validate --strict
