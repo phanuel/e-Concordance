@@ -7,18 +7,25 @@
         <img src="<?= esc(base_url('images/e-concordance_804x400.jpg'), 'attr') ?>"
              alt="" width="804" height="400">
     </div>
-    <blockquote class="home-verse">
-        <p>J'ai de la joie en ta parole, comme un homme qui trouve un grand butin.</p>
-        <footer>Psaume 119 v.162</footer>
-    </blockquote>
+    <div class="intro-message">
+        <p class="intro-label">La Bible et les cantiques</p>
+        <blockquote class="home-verse">
+            <p>J'ai de la joie en ta parole, comme un homme qui trouve un grand butin.</p>
+            <footer>Psaume 119 v.162</footer>
+        </blockquote>
+    </div>
 </section>
 
 <div class="home-categories">
+    <div class="categories-heading">
+        <h2>Explorez les textes</h2>
+        <p>Lire, rechercher ou consulter les index.</p>
+    </div>
     <section class="home-category" aria-labelledby="bible-title">
         <a class="category-logo" href="<?= esc(site_url('bible'), 'attr') ?>" aria-label="Lire la Bible">
             <img src="<?= esc(base_url('images/logo_bible.png'), 'attr') ?>" alt="" width="94" height="80">
         </a>
-        <div>
+        <div class="category-content">
             <h2 id="bible-title">La Bible</h2>
             <p>La Bible, version J.N. Darby.</p>
             <nav class="category-links" aria-label="Accès à la Bible">
@@ -32,7 +39,7 @@
         <a class="category-logo" href="<?= esc(site_url('songs/readall/hymnes-et-cantiques'), 'attr') ?>" aria-label="Lire Hymnes et Cantiques">
             <img src="<?= esc(base_url('images/logo_hetc.png'), 'attr') ?>" alt="" width="112" height="73">
         </a>
-        <div>
+        <div class="category-content">
             <h2 id="hymns-title">Hymnes et Cantiques</h2>
             <p>Recueil de cantiques.</p>
             <nav class="category-links" aria-label="Accès à Hymnes et Cantiques">
@@ -47,7 +54,7 @@
         <a class="category-logo" href="<?= esc(site_url('songs/readall/cantiques-pour-les-enfants'), 'attr') ?>" aria-label="Lire Cantiques pour les enfants">
             <img src="<?= esc(base_url('images/logo_cpe.png'), 'attr') ?>" alt="" width="190" height="38">
         </a>
-        <div>
+        <div class="category-content">
             <h2 id="children-title">Cantiques pour les enfants</h2>
             <p>Recueil de cantiques pour les enfants.</p>
             <nav class="category-links" aria-label="Accès aux Cantiques pour les enfants">
