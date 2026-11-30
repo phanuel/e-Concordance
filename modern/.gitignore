@@ -63,6 +63,9 @@ Vagrantfile
 /writable/bibles/
 /writable/song-backups/
 /writable/song-imports/
+/writable/semantic/
+/semantic/.venv/
+/semantic/__pycache__/
 
 /writable/debugbar/*
 !/writable/debugbar/index.html

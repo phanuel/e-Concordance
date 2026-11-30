@@ -399,7 +399,7 @@ réelles et le rendu visuel restent à valider avant la bascule.
 ## Recherche biblique et des cantiques
 
 Routes : `/bible/search` et `/songs/search/{recueil}`.
-Paramètres GET conservés : `query`, `mode` (`and`, `literal`, `verb`),
+Paramètres GET conservés : `query`, `mode` (`and`, `literal`, `verb` et, pour la Bible, `semantic`),
 `cs=on`, `as=on` et `page`. L'accueil et les pages de lecture/index y donnent accès.
 Une recherche vide affiche le formulaire et l'aide sans interroger les textes.
 Les résultats bibliques recherchent le texte des versets importés de la version
@@ -447,6 +447,98 @@ les tables des fixtures de lecture ainsi que `verbs_flections` et `verbs_infinit
 uniquement dans la base jetable imposée. La comparaison SQL historique utilise
 des fixtures identiques ; les nouveaux corpus ne sont pas supposés identiques
 à l'ancien texte. Mesurer aussi les performances sur l'hébergement cible.
+
+### Recherche biblique par sens
+
+Le mode « Par sens » est distinct des modes classiques et ne concerne que la
+Bible. Il classe jusqu'à 100 versets de l'édition choisie, même sans mots communs,
+et ne génère pas de réponse. Ce sont des suggestions, pas une garantie de
+pertinence ; vérifier leur contexte. Les notes et en-têtes sont exclus, et les
+options de casse et d'accents ne s'appliquent pas. La recherche classique ne
+dépend pas du service local. Les formulations courantes telles que « trouve-moi
+les versets qui parlent de ... » sont réduites à leur sujet avant encodage ;
+les autres questions sont transmises telles quelles au modèle.
+
+Le modèle quantifié [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small)
+(MIT, export ONNX de Xenova) utilise CPU et représentation à 384 dimensions. Le
+service Python ne reçoit que les questions et l'identifiant de l'édition depuis
+PHP sur `127.0.0.1` ; aucune question ni texte biblique n'est transmis à une API.
+Comme pour la recherche classique, la question est un paramètre GET et peut
+figurer dans l'historique du navigateur et les journaux du serveur web.
+L'index stocke des vecteurs int8 et des références, pas les textes. Les exports
+temporaires contiennent les textes : les garder hors du répertoire public,
+restreindre leurs permissions et les supprimer après indexation. Respecter les
+conditions de licence de chaque édition et du modèle.
+
+Installation depuis `modern/` (Python 3 avec `venv`, accès Internet uniquement
+pour installer les dépendances et télécharger le modèle) :
+
+```sh
+python3 -m venv semantic/.venv
+semantic/.venv/bin/pip install -r semantic/requirements.txt
+mkdir -p writable/semantic/model
+curl --fail --location --proto '=https' \
+  https://huggingface.co/Xenova/multilingual-e5-small/resolve/761b726dd34fb83930e26aab4e9ac3899aa1fa78/onnx/model_quantized.onnx \
+  -o writable/semantic/model/model_quantized.onnx
+curl --fail --location --proto '=https' \
+  https://huggingface.co/Xenova/multilingual-e5-small/resolve/761b726dd34fb83930e26aab4e9ac3899aa1fa78/tokenizer.json \
+  -o writable/semantic/model/tokenizer.json
+sha256sum -c <<'EOF'
+f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193  writable/semantic/model/model_quantized.onnx
+0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39  writable/semantic/model/tokenizer.json
+EOF
+```
+
+Pour chaque édition importée, hors des heures de forte charge :
+
+```sh
+php spark bible:semantic-export darby
+semantic/.venv/bin/python semantic/engine.py --model-dir writable/semantic/model \
+  --index-dir writable/semantic build writable/semantic/darby.json
+rm writable/semantic/darby.json
+```
+
+Répéter avec `darby-revisee` si cette édition est utilisée. Le calcul est
+volontairement limité à un fil et à des lots de huit versets ; il peut prendre
+longtemps. Sur la machine de développement, chaque édition a demandé environ
+16 minutes de CPU et 1 h 37 en priorité basse ; le temps réel dépend de la
+charge. Les versets de longueur similaire sont regroupés pour réduire le calcul
+inutile dû au remplissage des lots. L'index est publié atomiquement ; le service vérifie le
+SHA-256 de la source importée et l'identité des deux fichiers du modèle. Après
+un nouvel import ou changement de modèle, reconstruire l'index de chaque édition
+concernée. Un index absent ou périmé produit une erreur explicite, pas de faux
+résultats.
+
+Exécuter le service de manière persistante avec le superviseur de l'hébergement,
+en tant qu'utilisateur non privilégié ayant accès en lecture aux modèles et aux
+index :
+
+```sh
+semantic/.venv/bin/python semantic/engine.py --model-dir writable/semantic/model \
+  --index-dir writable/semantic serve --port 8765
+```
+
+Ne pas exposer ce port sur Internet : le service écoute uniquement sur l'interface
+locale, sans authentification. Sur une machine partagée, les autres utilisateurs
+locaux peuvent s'y connecter ; isoler le service si nécessaire. PHP utilise
+`http://127.0.0.1:8765/search` par défaut ; `semantic.url` dans `.env` permet
+de choisir un autre port local. Prévoir un redémarrage automatique et contrôler
+les journaux du service sans y inscrire les questions. Le service traite une
+requête à la fois pour limiter la consommation ; appliquer également une limite
+de débit aux recherches publiques au niveau du serveur HTTP. Le modèle quantifié occupe
+environ 130 Mo sur disque avec son tokenizer, et un index de 31 166 versets
+environ 12 Mo. Sur la machine de développement, le service a utilisé environ
+500 Mo de mémoire résidente et l'indexation environ 600 Mo ; ces chiffres
+varient selon la machine et ne comprennent ni PHP ni MariaDB. Indexer hors
+production ou arrêter temporairement le service limite le pic de mémoire.
+Mesurer les ressources réelles sur le serveur avant déploiement.
+Un hébergement mutualisé sans processus persistant ou avec une limite mémoire
+trop basse peut être incompatible.
+
+Tests ciblés : `semantic/.venv/bin/python -m unittest discover -s semantic`
+et `vendor/bin/phpunit --no-coverage tests/feature/SearchTest.php`, avec la base
+MariaDB jetable décrite plus haut. Évaluer également les résultats sur des
+questions et passages de référence avant déploiement.
 
 ## Actualités et contact
 

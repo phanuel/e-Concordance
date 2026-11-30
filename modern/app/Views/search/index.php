@@ -22,7 +22,13 @@ $this->setData(['title' => $title]);
     </label>
     <label>Mode
         <select name="mode">
-            <?php foreach (['and' => 'Par mots (ordre indifférent)', 'literal' => 'Chaîne de caractères', 'verb' => 'Formes conjuguées du verbe'] as $value => $label): ?>
+            <?php
+            $modes = ['and' => 'Par mots (ordre indifférent)', 'literal' => 'Chaîne de caractères', 'verb' => 'Formes conjuguées du verbe'];
+            if ($book === null) {
+                $modes['semantic'] = 'Par sens (langage naturel)';
+            }
+            foreach ($modes as $value => $label):
+            ?>
                 <option value="<?= $value ?>" <?= ($query?->mode ?? 'and') === $value ? 'selected' : '' ?>><?= esc($label) ?></option>
             <?php endforeach ?>
         </select>
@@ -35,7 +41,10 @@ $this->setData(['title' => $title]);
     <p role="alert"><?= esc($error) ?></p>
 <?php endif ?>
 <?php if ($result !== null): ?>
-    <h2><?= $result['count'] ?> résultat(s) pour <?= esc($query->text) ?></h2>
+    <h2><?= $result['count'] ?> <?= $query->mode === 'semantic' ? 'suggestion(s) les plus proches' : 'résultat(s)' ?> pour <?= esc($query->text) ?></h2>
+    <?php if ($query->mode === 'semantic'): ?>
+        <p>Résultats classés par proximité de sens, à vérifier dans leur contexte. Les options de casse et d’accents ne s’appliquent pas.</p>
+    <?php endif ?>
     <?php if ($query->mode === 'verb'): ?>
         <p>Les homographes peuvent produire des résultats inattendus.
             Les formes conjuguées gardent leurs accents.</p>
@@ -60,7 +69,8 @@ $this->setData(['title' => $title]);
                 ?>
                 <li>
                     <a href="<?= esc($book === null ? BibleRepository::url($url, $edition) : site_url($url), 'attr') ?>"><?= esc($reference) ?></a>
-                    <p class="metadata"><?= SearchEngine::highlight($row['text'], $result['pattern']) ?></p>
+                    <p class="metadata"><?= $query->mode === 'semantic'
+                        ? esc($row['text']) : SearchEngine::highlight($row['text'], $result['pattern']) ?></p>
                 </li>
             <?php endforeach ?>
         </ol>
@@ -80,6 +90,10 @@ $this->setData(['title' => $title]);
     <p>Chaîne de caractères : recherche une portion de texte contiguë. Les caractères %, _ et les opérateurs de
         regex sont traités comme du texte, pas comme des jokers.</p>
     <p>Verbe : saisir un seul infinitif avec ses accents. Les flexions proviennent du dictionnaire existant.</p>
+    <?php if ($book === null): ?>
+        <p>Par sens : décrivez un thème ou posez une question en français. Jusqu’à 100 versets de l’édition choisie
+            sont proposés par proximité, sans garantie de pertinence. Les en-têtes et les notes ne sont pas recherchés.</p>
+    <?php endif ?>
     <p>La combinaison casse sensible et accents insensibles reste indisponible en mode chaîne de caractères.</p>
     <?php if ($book !== null): ?>
         <p>Un numéro de cantique permet d’accéder directement à sa lecture.</p>

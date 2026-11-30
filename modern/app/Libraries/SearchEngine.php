@@ -21,6 +21,9 @@ final class SearchEngine
     /** @return array{results: list<array<string, mixed>>, count: int, perPage: int, pattern: string, forms: list<string>} */
     public function search(SearchQuery $query, ?string $bookName = null, ?string $edition = null): array
     {
+        if ($query->mode === 'semantic') {
+            throw new InvalidArgumentException('La recherche par sens utilise un moteur distinct.');
+        }
         $text = Normalizer::normalize($query->text, Normalizer::FORM_C);
         if ($text === false) {
             throw new RuntimeException('Unable to normalize search input.');

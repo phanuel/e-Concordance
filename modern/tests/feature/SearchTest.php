@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Libraries\SearchEngine;
 use App\Libraries\SearchQuery;
+use App\Libraries\SemanticSearch;
+use App\Libraries\SemanticSearchException;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\FeatureTestTrait;
@@ -177,6 +179,68 @@ final class SearchTest extends CIUnitTestCase
             $result->assertSee('Modes de recherche', 'h2');
         }
         $this->get('/bible/search?query=absentfictif')->assertSee('Aucun résultat avec ces options.');
+    }
+
+    public function testSemanticModeIsOnlyOfferedForBibleAndUnavailableServiceIsExplicit(): void
+    {
+        $bible = $this->get('/bible/search')->response()->getBody();
+        $songs = $this->get('/songs/search/hymnes-et-cantiques')->response()->getBody();
+        $this->assertStringContainsString('Par sens (langage naturel)', $bible);
+        $this->assertStringNotContainsString('Par sens (langage naturel)', $songs);
+        $this->get('/songs/search/hymnes-et-cantiques?query=thème&mode=semantic')->assertStatus(422);
+        $previous = $_ENV['semantic.url'] ?? null;
+        $_ENV['semantic.url'] = 'invalid';
+        try {
+            $result = $this->get('/bible/search?query=christ&mode=semantic');
+            $result->assertStatus(503);
+            $this->assertStringContainsString('temporairement indisponible', $result->response()->getBody());
+        } finally {
+            if ($previous === null) {
+                unset($_ENV['semantic.url']);
+            } else {
+                $_ENV['semantic.url'] = $previous;
+            }
+        }
+    }
+
+    public function testSemanticResultsKeepRankingEditionAndPagination(): void
+    {
+        $references = [];
+        for ($verse = 26; $verse >= 1; $verse--) {
+            $references[] = [1, 2, $verse];
+        }
+        $transport = function (string $text, string $edition, string $source) use ($references): string {
+            $this->assertSame('christ glorifié', $text);
+            $this->assertSame('darby-revisee', $edition);
+            $this->assertSame(str_repeat('0', 64), $source);
+            return json_encode(['references' => $references], JSON_THROW_ON_ERROR);
+        };
+        $engine = new SemanticSearch(Database::connect('tests'), $transport);
+        $result = $engine->search(new SearchQuery('christ glorifié', 'semantic', false, false, 1),
+            'darby-revisee', str_repeat('0', 64));
+        $this->assertSame(26, $result['count']);
+        $this->assertSame(26, (int) $result['results'][0]['verse']);
+        $this->assertStringStartsWith('Révision fictive', $result['results'][0]['text']);
+        $second = $engine->search(new SearchQuery('christ glorifié', 'semantic', false, false, 2),
+            'darby-revisee', str_repeat('0', 64));
+        $this->assertCount(1, $second['results']);
+        $this->assertSame(1, (int) $second['results'][0]['verse']);
+    }
+
+    public function testSemanticResultsRejectDuplicateReferences(): void
+    {
+        $engine = new SemanticSearch(Database::connect('tests'),
+            static fn (): string => '{"references":[[1,2,1],[1,2,1]]}');
+        $this->expectException(SemanticSearchException::class);
+        $engine->search(new SearchQuery('thème', 'semantic', false, false, 1), 'darby', str_repeat('0', 64));
+    }
+
+    public function testSemanticResultsRejectReferencesMissingFromEdition(): void
+    {
+        $engine = new SemanticSearch(Database::connect('tests'),
+            static fn (): string => '{"references":[[66,999,1]]}');
+        $this->expectException(SemanticSearchException::class);
+        $engine->search(new SearchQuery('thème', 'semantic', false, false, 1), 'darby', str_repeat('0', 64));
     }
 
     public function testSearchIsScopedToEditionAndPaginationAndResultsKeepIt(): void

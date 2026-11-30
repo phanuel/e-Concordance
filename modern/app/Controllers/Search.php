@@ -4,6 +4,8 @@ namespace App\Controllers;
 
 use App\Libraries\SearchEngine;
 use App\Libraries\SearchQuery;
+use App\Libraries\SemanticSearch;
+use App\Libraries\SemanticSearchException;
 use App\Models\SongRepository;
 use App\Models\BibleRepository;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -47,6 +49,9 @@ final class Search extends BaseController
         }
         try {
             $query = SearchQuery::fromArray($params);
+            if ($book !== null && $query->mode === 'semantic') {
+                throw new InvalidArgumentException('La recherche par sens est réservée à la Bible.');
+            }
             if (trim($query->text) !== '') {
                 if ($book !== null && ctype_digit($query->text)) {
                     $number = (int) $query->text;
@@ -57,12 +62,18 @@ final class Search extends BaseController
 
                     return redirect()->to(site_url('songs/read/' . $book['identifier'] . '/' . $number));
                 }
-                $result = (new SearchEngine())->search($query, $book['name'] ?? null, $edition);
+                $result = $query->mode === 'semantic'
+                    ? (new SemanticSearch())->search($query, $edition, $editionInfo['source_sha256'])
+                    : (new SearchEngine())->search($query, $book['name'] ?? null, $edition);
             }
         } catch (InvalidArgumentException $exception) {
             $status = 422;
             $error = $exception->getMessage();
             log_message('notice', 'Search input rejected: {reason}', ['reason' => $error]);
+        } catch (SemanticSearchException $exception) {
+            $status = 503;
+            $error = 'La recherche par sens est temporairement indisponible. Réessayez ou utilisez un mode classique.';
+            log_message('error', 'Semantic search unavailable: {reason}', ['reason' => $exception->getMessage()]);
         }
 
         return $this->response->setStatusCode($status)

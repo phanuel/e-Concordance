@@ -16,7 +16,7 @@ final class SearchQuery
         if (! mb_check_encoding($text, 'UTF-8') || mb_strlen($text) > 500) {
             throw new InvalidArgumentException('La recherche doit contenir au maximum 500 caractères UTF-8 valides.');
         }
-        if (! in_array($mode, ['and', 'literal', 'verb'], true)) {
+        if (! in_array($mode, ['and', 'literal', 'verb', 'semantic'], true)) {
             throw new InvalidArgumentException('Mode de recherche inconnu.');
         }
         if ($page < 1 || $page > 1000000) {
