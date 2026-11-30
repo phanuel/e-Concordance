@@ -467,6 +467,62 @@ correspondances textuelles garanties. Les en-têtes de résultats sont identifi�
 par ces libellés, une explication et des couleurs distinctes (bleu / violet),
 sans dépendre de la couleur seule.
 
+Le formulaire biblique affiche d'abord le champ et le bouton de recherche.
+L'édition, le livre, le mode et les sensibilités sont regroupés sous
+**Options avancées**, repliées avec les réglages par défaut. Elles s'ouvrent
+si un réglage non standard est actif ou si une erreur doit être corrigée.
+Ce fonctionnement utilise `<details>` et reste disponible sans JavaScript.
+La page initiale propose des exemples cliquables en recherche par mots ou
+référence, sans lancer automatiquement de recherche par sens.
+Sans correspondance textuelle, l'interface propose de vérifier/réduire les mots,
+de relâcher explicitement les sensibilités actives, de retirer le filtre
+de livre ou d'utiliser le bouton de recherche par sens. Les liens préservent
+l'édition et les réglages qui ne sont pas explicitement modifiés.
+En mode verbe, les accents restent nécessaires.
+
+#### Cache de comptage et mesures
+
+Seuls les comptages par livre des recherches bibliques textuelles sont mis en
+cache : ni les pages HTML, ni les versets, ni les erreurs. La pagination et les
+changements de filtre de livre peuvent réutiliser cette répartition globale.
+Le cache CodeIgniter configuré (fichiers par défaut) garde **une seule recherche
+par édition pendant cinq minutes**. Une nouvelle recherche remplace la précédente :
+le stockage ne croît pas avec le nombre de demandes. Deux recherches différentes
+alternées peuvent donc provoquer un nouveau comptage ; ce n'est pas un cache
+général de toutes les requêtes.
+
+L'empreinte comprend la source importée, l'édition, le mode et les critères SQL
+effectifs (sensibilités et flexions comprises). Un changement de source invalide
+immédiatement l'entrée. Le texte saisi n'est pas conservé en clair dans le cache,
+seulement une empreinte et les comptages. Les environnements sont isolés et les
+tests utilisent un cache simulé en mémoire. Si l'écriture du cache échoue,
+un avertissement est journalisé ; la recherche utilise le comptage SQL calculé.
+Les cantiques et le service par sens ne sont pas modifiés par ce cache.
+
+Pour mesurer sur l'hébergement cible, sans modifier les données SQL :
+
+```sh
+php spark bible:search-benchmark darby "abraham"
+php spark bible:search-benchmark darby "amour prochain"
+php spark bible:search-benchmark darby "vie éternelle" literal
+```
+
+La commande compare trois recherches sans cache de comptage puis trois avec
+le comptage préchargé, affiche le temps moyen du moteur PHP/SQL et le nombre
+de requêtes SQL. Elle utilise/remplace l'entrée de cache de l'édition.
+Ce n'est pas une mesure du temps HTTP complet, ni un démarrage à froid de MariaDB.
+Mesures locales indicatives sur les 31 166 versets Darby :
+
+| Recherche | Sans cache de comptage | Comptage en cache | SQL par recherche |
+|---|---:|---:|---:|
+| `abraham` | 740 ms | 370 ms | 2 → 1 |
+| `amour prochain` | 664 ms | 279 ms | 2 → 1 |
+| `vie éternelle` (chaîne) | 153 ms | 70 ms | 2 → 1 |
+
+Ces gains concernent une entrée réutilisée et dépendent de la charge de la machine.
+Les recherches par expression régulière restent présentes pour récupérer les
+versets : ce cache ne remplace pas un futur index inversé.
+
 #### Autocomplétion biblique
 
 Le champ de recherche biblique suggère au plus huit mots de l'édition choisie,

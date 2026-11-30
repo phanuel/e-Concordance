@@ -9,6 +9,9 @@ use App\Libraries\SemanticSearchException;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\FeatureTestTrait;
+use CodeIgniter\Events\Events;
+use CodeIgniter\Database\Query;
+use CodeIgniter\Cache\CacheInterface;
 use Config\Database;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,6 +24,7 @@ final class SearchTest extends CIUnitTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->mockCache();
         SearchFixture::load(Database::connect('tests'));
     }
 
@@ -237,6 +241,8 @@ final class SearchTest extends CIUnitTestCase
             $result->assertSee('Modes de recherche', 'h2');
             $this->assertStringNotContainsString('search-histogram', $result->response()->getBody());
             if (str_starts_with($path, '/bible/')) {
+                $this->assertMatchesRegularExpression('/<details class="search-options"\s*>/', $result->response()->getBody());
+                $result->assertSeeElement('.search-examples');
                 $result->assertSeeElement('input#search-query');
                 $result->assertSeeElement('ul#search-suggestions');
                 $this->assertStringContainsString('data-autocomplete-sources=', $result->response()->getBody());
@@ -251,6 +257,85 @@ final class SearchTest extends CIUnitTestCase
         $this->assertStringNotContainsString('search-histogram', $empty->response()->getBody());
         $song = $this->get('/songs/search/hymnes-et-cantiques?query=école');
         $this->assertStringNotContainsString('search-histogram', $song->response()->getBody());
+    }
+
+    public function testNonDefaultOptionsRemainVisibleEvenBeforeSearching(): void
+    {
+        foreach (['mode=literal', 'cs=on', 'as=on', 'book=jude', 'version=darby-revisee'] as $params) {
+            $response = $this->get('/bible/search?' . $params);
+            $response->assertStatus(200);
+            $this->assertStringContainsString('<details class="search-options" open>', $response->response()->getBody());
+            $response->assertSee('Options avancées — actives', 'summary');
+        }
+        $songs = $this->get('/songs/search/hymnes-et-cantiques')->response()->getBody();
+        $this->assertStringNotContainsString('class="search-options"', $songs);
+        $examples = $this->get('/bible/search?mode=semantic&cs=on&book=jude&version=darby-revisee')->response()->getBody();
+        $exampleUrl = site_url('bible/search') . '?' . http_build_query([
+            'query' => 'amour prochain', 'mode' => 'and', 'cs' => 'on', 'as' => '', 'page' => 1,
+            'book' => 'jude', 'version' => 'darby-revisee',
+        ]);
+        $this->assertStringContainsString('href="' . esc($exampleUrl, 'attr') . '"', $examples);
+    }
+
+    public function testEmptyResultsOfferExplicitRelaxationWithoutLosingEditionOrBook(): void
+    {
+        foreach (['and', 'literal'] as $mode) {
+            $params = ['query' => 'éCOLE', 'mode' => $mode, 'cs' => 'on', 'as' => 'on',
+                'page' => 1, 'book' => 'genese', 'version' => 'darby-revisee'];
+            $response = $this->get('/bible/search?' . http_build_query($params));
+            $response->assertStatus(200);
+            $response->assertSee('Aucun résultat avec ces options.');
+            $response->assertSee('Rechercher sans distinction de casse ni d’accents');
+            $relaxed = array_replace($params, ['cs' => '', 'as' => '']);
+            $url = site_url('bible/search') . '?' . http_build_query($relaxed);
+            $this->assertStringContainsString('href="' . esc($url, 'attr') . '"', $response->response()->getBody());
+            $this->get('/bible/search?' . http_build_query($relaxed))->assertSee('4 correspondance(s) textuelle(s)');
+        }
+        $verb = $this->get('/bible/search?query=chanter&mode=verb&cs=on&as=on&book=jude');
+        $verb->assertStatus(200);
+        $verb->assertSee('Rechercher sans distinction de majuscules/minuscules');
+        $this->assertStringNotContainsString('Rechercher sans distinction de casse ni d’accents</a>', $verb->response()->getBody());
+    }
+
+    public function testCountCacheReusesPaginationAndFiltersButSeparatesQueryOptionsAndSource(): void
+    {
+        $aggregates = 0;
+        $listener = static function (Query $sql) use (&$aggregates): void {
+            if (str_starts_with($sql->getOriginalQuery(), 'SELECT book_identifier, book_name, COUNT(*)')) {
+                $aggregates++;
+            }
+        };
+        Events::on('DBQuery', $listener);
+        try {
+            $engine = new SearchEngine(Database::connect('tests'), cache());
+            $source = str_repeat('a', 64);
+            $first = $engine->search(new SearchQuery('paginationfictive', 'and', false, false, 1), null, 'darby', $source);
+            $second = $engine->search(new SearchQuery('paginationfictive', 'and', false, false, 2), null, 'darby', $source);
+            $filtered = $engine->search(new SearchQuery('paginationfictive', 'and', false, false, 1, 'psaumes'), null, 'darby', $source);
+            $this->assertSame(1, $aggregates);
+            $this->assertSame(26, $first['count']);
+            $this->assertSame($first['bookCounts'], $second['bookCounts']);
+            $this->assertCount(1, $second['results']);
+            $this->assertSame(0, $filtered['count']);
+            $this->assertSame($first['bookCounts'], $filtered['bookCounts']);
+
+            $plain = $engine->search(new SearchQuery('École', 'and', false, false, 1), null, 'darby', $source);
+            $strict = $engine->search(new SearchQuery('École', 'and', true, true, 1), null, 'darby', $source);
+            $this->assertSame(3, $aggregates);
+            $this->assertSame(4, $plain['count']);
+            $this->assertSame(1, $strict['count']);
+            $engine->search(new SearchQuery('École', 'and', true, true, 1), null, 'darby', str_repeat('b', 64));
+            $engine->search(new SearchQuery('École', 'and', true, true, 1), null, 'darby-revisee', str_repeat('b', 64));
+            $this->assertSame(5, $aggregates);
+            $engine->search(new SearchQuery('paginationfictive', 'and', false, false, 1), null, 'darby', $source);
+            $this->assertSame(6, $aggregates);
+            $missing = new SearchQuery('absentfictif', 'and', false, false, 1);
+            $engine->search($missing, null, 'darby', $source);
+            $this->assertSame(0, $engine->search($missing, null, 'darby', $source)['count']);
+            $this->assertSame(7, $aggregates);
+        } finally {
+            Events::removeListener('DBQuery', $listener);
+        }
     }
 
     public function testSemanticModeIsOnlyOfferedForBibleAndUnavailableServiceIsExplicit(): void
@@ -532,6 +617,19 @@ final class SearchTest extends CIUnitTestCase
         $result = $this->get('/bible/search?' . $params);
         $result->assertStatus(422);
         $this->assertStringContainsString('role="alert"', $result->response()->getBody());
+        $this->assertStringContainsString('<details class="search-options" open>', $result->response()->getBody());
+    }
+
+    public function testCountCacheWriteFailureIsLoggedWithoutBreakingSearch(): void
+    {
+        $cache = $this->createMock(CacheInterface::class);
+        $cache->method('get')->willReturn(null);
+        $cache->expects($this->once())->method('save')->willReturn(false);
+        $result = (new SearchEngine(Database::connect('tests'), $cache))
+            ->search(new SearchQuery('école', 'and', false, false, 1), null, 'darby', str_repeat('a', 64));
+        $this->assertSame(4, $result['count']);
+        $this->assertCount(4, $result['results']);
+        $this->assertLogged('warning', 'Bible search count cache could not be saved for edition darby.');
     }
 
     public function testInputLimitIsInclusiveAndUnicodeLengthIsMeasuredInCharacters(): void

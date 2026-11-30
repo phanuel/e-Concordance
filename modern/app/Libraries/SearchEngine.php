@@ -8,18 +8,19 @@ use InvalidArgumentException;
 use Normalizer;
 use RuntimeException;
 use Config\BibleEditions;
+use CodeIgniter\Cache\CacheInterface;
 
 final class SearchEngine
 {
     private BaseConnection $db;
 
-    public function __construct(?BaseConnection $db = null)
+    public function __construct(?BaseConnection $db = null, private ?CacheInterface $cache = null)
     {
         $this->db = $db ?? Database::connect();
     }
 
     /** @return array{results: list<array<string, mixed>>, count: int, perPage: int, pattern: string, forms: list<string>, bookCounts: list<array{identifier: string, name: string, count: int}>} */
-    public function search(SearchQuery $query, ?string $bookName = null, ?string $edition = null): array
+    public function search(SearchQuery $query, ?string $bookName = null, ?string $edition = null, ?string $source = null): array
     {
         if ($query->mode === 'semantic') {
             throw new InvalidArgumentException('La recherche par sens utilise un moteur distinct.');
@@ -111,11 +112,23 @@ final class SearchEngine
         }
         $bookCounts = [];
         if ($bookName === null) {
-            $groups = $this->db->query(
-                'SELECT book_identifier, book_name, COUNT(*) AS count FROM ' . $table . ' WHERE ' . $where
-                . ' GROUP BY global_book_id, bible_book_id, book_identifier, book_name ORDER BY global_book_id, bible_book_id',
-                $params,
-            )->getResultArray();
+            $cacheKey = 'bible-search-counts-' . ENVIRONMENT . '-' . ($edition ?? config(BibleEditions::class)->defaultEdition);
+            $fingerprint = $this->cache !== null && $source !== null
+                ? hash('sha256', json_encode([$source, $query->mode, $where, $params], JSON_THROW_ON_ERROR)) : null;
+            $cached = $fingerprint === null ? null : $this->cache->get($cacheKey);
+            if (is_array($cached) && ($cached['fingerprint'] ?? null) === $fingerprint && is_array($cached['groups'] ?? null)) {
+                $groups = $cached['groups'];
+            } else {
+                $groups = $this->db->query(
+                    'SELECT book_identifier, book_name, COUNT(*) AS count FROM ' . $table . ' WHERE ' . $where
+                    . ' GROUP BY global_book_id, bible_book_id, book_identifier, book_name ORDER BY global_book_id, bible_book_id',
+                    $params,
+                )->getResultArray();
+                if ($fingerprint !== null && ! $this->cache->save($cacheKey,
+                    ['fingerprint' => $fingerprint, 'groups' => $groups], 300)) {
+                    log_message('warning', 'Bible search count cache could not be saved for edition {edition}.', ['edition' => $edition]);
+                }
+            }
             foreach ($groups as $group) {
                 $bookCounts[] = ['identifier' => $group['book_identifier'], 'name' => $group['book_name'], 'count' => (int) $group['count']];
             }

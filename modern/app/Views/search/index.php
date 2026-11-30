@@ -14,17 +14,6 @@ $this->setData(['title' => $title]);
     <?= view('bible/credit', ['editionInfo' => $editionInfo]) ?>
 <?php endif ?>
 <form method="get" action="<?= esc(site_url($path), 'attr') ?>">
-    <?php if ($book === null): ?>
-        <?= view('bible/edition-select', compact('edition', 'editions')) ?>
-        <label>Livre biblique
-            <select name="book">
-                <option value="">Toute la Bible</option>
-                <?php foreach ($bibleBooks ?? [] as $bibleBook): ?>
-                    <option value="<?= esc($bibleBook['identifier'], 'attr') ?>" <?= ($query?->bibleBook ?? '') === $bibleBook['identifier'] ? 'selected' : '' ?>><?= esc($bibleBook['name']) ?></option>
-                <?php endforeach ?>
-            </select>
-        </label>
-    <?php endif ?>
     <div class="search-query">
         <label for="search-query">Texte à rechercher</label>
         <input id="search-query" name="query" type="text" maxlength="500" value="<?= esc($query?->text ?? '', 'attr') ?>"
@@ -37,6 +26,22 @@ $this->setData(['title' => $title]);
             <p id="search-suggestions-status" class="search-suggestions-status visually-hidden" role="status" aria-live="polite"></p>
         <?php endif ?>
     </div>
+    <?php if ($book === null): ?>
+        <?php $advancedOptions = $error !== null || $edition !== config(\Config\BibleEditions::class)->defaultEdition
+            || ($query !== null && ($query->mode !== 'and' || $query->caseSensitive || $query->accentsSensitive || $query->bibleBook !== '')); ?>
+        <details class="search-options" <?= $advancedOptions ? 'open' : '' ?>>
+            <summary>Options avancées<?= $advancedOptions ? ' — actives' : '' ?></summary>
+            <div class="search-options-fields">
+                <?= view('bible/edition-select', compact('edition', 'editions')) ?>
+                <label>Livre biblique
+                    <select name="book">
+                        <option value="">Toute la Bible</option>
+                        <?php foreach ($bibleBooks ?? [] as $bibleBook): ?>
+                            <option value="<?= esc($bibleBook['identifier'], 'attr') ?>" <?= ($query?->bibleBook ?? '') === $bibleBook['identifier'] ? 'selected' : '' ?>><?= esc($bibleBook['name']) ?></option>
+                        <?php endforeach ?>
+                    </select>
+                </label>
+    <?php endif ?>
     <label>Mode de recherche
         <select name="mode">
             <optgroup label="Recherche textuelle">
@@ -53,6 +58,10 @@ $this->setData(['title' => $title]);
     </label>
     <label><input type="checkbox" name="cs" value="on" <?= $query?->caseSensitive ? 'checked' : '' ?>> Sensible à la casse</label>
     <label><input type="checkbox" name="as" value="on" <?= $query?->accentsSensitive ? 'checked' : '' ?>> Sensible aux accents</label>
+    <?php if ($book === null): ?>
+            </div>
+        </details>
+    <?php endif ?>
     <button type="submit">Rechercher</button>
 </form>
 <?php if ($book === null): ?>
@@ -61,6 +70,14 @@ $this->setData(['title' => $title]);
 <?php endif ?>
 <?php if ($error !== null): ?>
     <p role="alert"><?= esc($error) ?></p>
+<?php endif ?>
+<?php if ($book === null && $error === null && trim($query?->text ?? '') === ''): ?>
+    <p class="search-examples">Exemples par mots ou référence :
+        <?php foreach (['amour prochain', 'Jésus pleura', 'Jean 3:16'] as $example): ?>
+            <a href="<?= esc(site_url($path) . '?' . http_build_query(array_replace(
+                $query?->parameters(1) ?? [], ['query' => $example, 'mode' => 'and', 'version' => $edition])), 'attr') ?>"><?= esc($example) ?></a>
+        <?php endforeach ?>
+    </p>
 <?php endif ?>
 <?php if ($result !== null): ?>
     <div class="search-results <?= $query->mode === 'semantic' ? 'search-results--semantic' : 'search-results--textual' ?>" <?= $query->mode === 'semantic' ? 'data-semantic-results' : '' ?>>
@@ -118,6 +135,22 @@ $this->setData(['title' => $title]);
         <p <?= $query->mode === 'semantic' ? 'data-semantic-empty' : '' ?>><?= $query->mode === 'semantic'
             ? 'Aucun verset ne dépasse le seuil de proximité. Vous pouvez élargir la recherche ci-dessous.'
             : 'Aucun résultat avec ces options.' ?></p>
+        <?php if ($book === null && $query->mode !== 'semantic'): ?>
+            <div class="search-empty-help">
+                <p>Vérifiez l’orthographe ou essayez moins de mots.
+                    En recherche par mots, tous les mots doivent se trouver dans le même verset.</p>
+                <?php if ($query->caseSensitive || ($query->accentsSensitive && $query->mode !== 'verb')): ?>
+                    <p><a href="<?= esc(site_url($path) . '?' . http_build_query(array_replace(
+                        $query->parameters(1), ['cs' => '', 'as' => $query->mode === 'verb' && $query->accentsSensitive ? 'on' : '', 'version' => $edition])), 'attr') ?>"><?= $query->mode === 'verb'
+                        ? 'Rechercher sans distinction de majuscules/minuscules'
+                        : 'Rechercher sans distinction de casse ni d’accents' ?></a></p>
+                <?php endif ?>
+                <?php if ($query->bibleBook !== ''): ?>
+                    <p>Le filtre de livre est actif. Le lien « Rechercher dans toute la Bible » ci-dessus permet de le retirer.</p>
+                <?php endif ?>
+                <p>Vous pouvez aussi utiliser le bouton « Étendre la recherche par sens » en fin de résultats.</p>
+            </div>
+        <?php endif ?>
     <?php endif ?>
     <?php if ($result['count'] > 0 || $query->mode === 'semantic'): ?>
         <ol <?= $query->mode === 'semantic' ? 'data-semantic-list start="' . ($result['start'] + 1) . '"' : '' ?>>

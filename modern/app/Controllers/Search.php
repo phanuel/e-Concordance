@@ -86,7 +86,7 @@ final class Search extends BaseController
                 }
                 $result = $query->mode === 'semantic'
                     ? (new SemanticSearch())->search($query, $edition, $editionInfo['source_sha256'])
-                    : (new SearchEngine())->search($query, $book['name'] ?? null, $edition);
+                    : (new SearchEngine(null, cache()))->search($query, $book['name'] ?? null, $edition, $editionInfo['source_sha256'] ?? null);
             }
         } catch (InvalidArgumentException $exception) {
             $status = 422;
