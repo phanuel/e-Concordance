@@ -10,6 +10,12 @@ use RuntimeException;
 
 final class Songs extends BaseController
 {
+    public function index(): ResponseInterface
+    {
+        return $this->response->setHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->setBody(view('songs/collections', ['books' => (new SongRepository())->books()]));
+    }
+
     public function read(string $identifier, string $number = '1', ?string $verse = null): ResponseInterface
     {
         return $this->renderReading($identifier, $number, $verse, false);
@@ -38,11 +44,18 @@ final class Songs extends BaseController
         }
 
         $verses = $repository->verses($book['name'], $all ? null : $songNumber);
+        $details = $repository->details((int) $book['hymn_book_id'], $all ? null : $songNumber);
         $groups = [];
 
         foreach ($verses as $row) {
             $groups[(int) $row['song_number']][] = $row;
         }
+        foreach ($details as $number => $detail) {
+            if ($detail['lyrics_status'] === 'reference') {
+                $groups[$number] = [];
+            }
+        }
+        ksort($groups, SORT_NUMERIC);
 
         if ($numbers === [] || ($all && array_diff($numbers, array_keys($groups)) !== [])
             || (! $all && ! isset($groups[$songNumber]))) {
@@ -53,6 +66,10 @@ final class Songs extends BaseController
                 ->setBody(view('songs/unavailable'));
         }
 
+        $song = $all ? null : ($details[$songNumber] ?? null);
+        if ($targetVerse !== null && ($details[$songNumber]['lyrics_status'] ?? null) === 'reference') {
+            return redirect()->to(site_url('songs/' . ($all ? 'readall' : 'read') . '/' . $identifier . '/' . $songNumber));
+        }
         if ($targetVerse !== null && ! in_array($targetVerse, array_map(
             static fn (array $row): int => (int) $row['verse'],
             $groups[$songNumber],
@@ -60,7 +77,6 @@ final class Songs extends BaseController
             throw PageNotFoundException::forPageNotFound();
         }
 
-        $song = $all ? null : $repository->song((int) $book['hymn_book_id'], $songNumber);
         if (! $all && $song === null) {
             log_message('error', 'Song metadata missing for {identifier}/{number}.', [
                 'identifier' => $identifier, 'number' => $songNumber,
@@ -88,6 +104,7 @@ final class Songs extends BaseController
         return $this->response->setHeader('X-Robots-Tag', 'noindex, nofollow')
             ->setBody(view('songs/read', [
                 'book' => $book, 'song' => $song, 'groups' => $groups,
+                'details' => $details,
                 'numbers' => $numbers, 'songNumber' => $songNumber,
                 'targetVerse' => $targetVerse, 'all' => $all,
                 'previous' => $position !== null && $position > 0 ? $numbers[$position - 1] : null,

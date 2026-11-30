@@ -50,19 +50,20 @@
         </div>
     </section>
 
-    <section class="home-category" aria-labelledby="children-title">
-        <a class="category-logo" href="<?= esc(site_url('songs/readall/cantiques-pour-les-enfants'), 'attr') ?>" aria-label="Lire Cantiques pour les enfants">
-            <img src="<?= esc(base_url('images/logo_cpe.png'), 'attr') ?>" alt="" width="190" height="38">
+    <section class="home-category" aria-labelledby="venez-title">
+        <a class="category-logo" href="<?= esc(site_url('songs/readall/venez-a-moi'), 'attr') ?>" aria-label="Consulter Venez à moi">
+            Venez à moi
         </a>
         <div class="category-content">
-            <h2 id="children-title">Cantiques pour les enfants</h2>
-            <p>Recueil de cantiques pour les enfants.</p>
-            <nav class="category-links" aria-label="Accès aux Cantiques pour les enfants">
-                <a href="<?= esc(site_url('songs/search/cantiques-pour-les-enfants'), 'attr') ?>">Moteur de recherche</a>
-                <a href="<?= esc(site_url('songs/readall/cantiques-pour-les-enfants'), 'attr') ?>">Lecture</a>
-                <a href="<?= esc(site_url('songs/index/cantiques-pour-les-enfants'), 'attr') ?>">Index</a>
+            <h2 id="venez-title">Venez à moi</h2>
+            <p>Catalogue de cantiques et ressources externes.</p>
+            <nav class="category-links" aria-label="Accès à Venez à moi">
+                <a href="<?= esc(site_url('songs/search/venez-a-moi'), 'attr') ?>">Moteur de recherche</a>
+                <a href="<?= esc(site_url('songs/readall/venez-a-moi'), 'attr') ?>">Lecture et références</a>
+                <a href="<?= esc(site_url('songs/index/venez-a-moi'), 'attr') ?>">Index</a>
             </nav>
         </div>
+        <p><a href="<?= esc(site_url('songs'), 'attr') ?>">Tous les recueils et toutes les éditions</a></p>
     </section>
 </div>
 

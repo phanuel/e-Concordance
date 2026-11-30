@@ -22,6 +22,7 @@ $routes->match(['get', 'post'], 'index/contact', 'Contact::index', ['filter' => 
 $routes->get('bible', 'Bible::index');
 $routes->get('bible/index', 'Bible::index');
 $routes->get('bible/search', 'Search::bible');
+$routes->get('songs', 'Songs::index');
 $routes->get('songs/search/(:segment)', 'Search::songs/$1');
 $routes->get('bible/read', 'Bible::read');
 $routes->get('bible/read/(:segment)', 'Bible::read/$1');

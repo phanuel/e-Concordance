@@ -26,7 +26,7 @@ final class HomeTest extends CIUnitTestCase
             $result->assertStatus(200);
             $result->assertSee('e-Concordance', 'h1');
             $result->assertSee('Hymnes et Cantiques');
-            $result->assertSee('Cantiques pour les enfants');
+            $result->assertSee('Venez à moi');
             $result->assertSee('Psaume 119 v.162');
             $result->assertSee('Version de préproduction');
             $result->assertHeader('X-Robots-Tag', 'noindex, nofollow');
@@ -36,9 +36,9 @@ final class HomeTest extends CIUnitTestCase
                 'songs/readall/hymnes-et-cantiques',
                 'songs/search/hymnes-et-cantiques',
                 'songs/index/hymnes-et-cantiques',
-                'songs/readall/cantiques-pour-les-enfants',
-                'songs/search/cantiques-pour-les-enfants',
-                'songs/index/cantiques-pour-les-enfants',
+                'songs/readall/venez-a-moi',
+                'songs/search/venez-a-moi',
+                'songs/index/venez-a-moi',
             ] as $path) {
                 $this->assertStringContainsString(site_url($path), $result->getBody());
             }

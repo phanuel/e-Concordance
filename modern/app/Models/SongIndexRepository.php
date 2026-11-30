@@ -17,7 +17,17 @@ final class SongIndexRepository
     /** @return list<array<string, mixed>> */
     public function incipits(string $bookName, ?string $letter = null): array
     {
-        $sql = "SELECT text, song_number, verse FROM song_verses_v
+        $sql = "SELECT text, song_number, verse, metadata_only FROM (
+                SELECT v.text, v.song_number, v.verse, v.hymn_book_name, v.language_abbreviation, 0 AS metadata_only
+                FROM song_verses_v v JOIN hymn_books h ON h.name = v.hymn_book_name
+                JOIN songs s ON s.hymn_book_id = h.hymn_book_id AND s.song_number = v.song_number
+                WHERE s.lyrics_status != 'reference'
+                UNION ALL
+                SELECT s.title AS text, s.song_number, 1 AS verse, h.name AS hymn_book_name,
+                    'FR' AS language_abbreviation, 1 AS metadata_only
+                FROM songs s JOIN hymn_books h ON h.hymn_book_id = s.hymn_book_id
+                WHERE s.lyrics_status = 'reference'
+                ) AS catalogue
                 WHERE hymn_book_name = ? AND language_abbreviation = 'FR' AND verse != 0";
         $params = [$bookName];
         if ($letter !== null) {

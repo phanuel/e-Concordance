@@ -16,7 +16,7 @@
 <?php else: ?>
     <table>
         <thead><tr>
-            <th><?= $kind === 'index' ? 'Paroles' : esc($label) ?></th>
+            <th><?= $kind === 'index' ? 'Titre ou début de strophe' : esc($label) ?></th>
             <th><?= $kind === 'index' ? 'Cantique / strophe' : 'Complément' ?></th>
             <?php if ($kind !== 'index'): ?><th>Cantiques</th><?php endif ?>
         </tr></thead>
@@ -26,8 +26,8 @@
                 <?php $url = 'songs/read/' . $book['identifier'] . '/' . (int) $row['song_number']
                     . ((int) $row['verse'] === 1 ? '' : '/' . (int) $row['verse']); ?>
                 <tr>
-                    <td><a href="<?= esc(site_url($url), 'attr') ?>"><?= esc($row['text']) ?> ...</a></td>
-                    <td><?= (int) $row['song_number'] ?> / <?= (int) $row['verse'] ?></td>
+                    <td><a href="<?= esc(site_url($url), 'attr') ?>"><?= esc($row['text']) ?><?= (int) $row['metadata_only'] === 1 ? '' : ' ...' ?></a></td>
+                    <td><?= (int) $row['song_number'] ?> / <?= (int) $row['metadata_only'] === 1 ? 'référence' : (int) $row['verse'] ?></td>
                 </tr>
             <?php else: ?>
                 <?php $prefix = $kind === 'index_meters' ? 'meter' : ($kind === 'index_melodies' ? 'melody' : 'author'); ?>

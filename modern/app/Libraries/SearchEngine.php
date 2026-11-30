@@ -66,7 +66,15 @@ final class SearchEngine
             ? '(SELECT v.*, b.global_book_id, b.identifier AS book_identifier, b.abbreviation AS book_abbreviation
                 FROM bible_edition_verses v JOIN bible_edition_books b
                 ON b.edition_id = v.edition_id AND b.bible_book_id = v.bible_book_id) AS corpus'
-            : 'song_verses_v';
+            : "(SELECT v.hymn_book_name, v.song_number, v.verse, v.text, v.language_abbreviation, 0 AS metadata_only
+                FROM song_verses_v v JOIN hymn_books h ON h.name = v.hymn_book_name
+                JOIN songs s ON s.hymn_book_id = h.hymn_book_id AND s.song_number = v.song_number
+                WHERE s.lyrics_status != 'reference'
+                UNION ALL
+                SELECT h.name AS hymn_book_name, s.song_number, 1 AS verse, s.metadata_text AS text,
+                    'FR' AS language_abbreviation, 1 AS metadata_only
+                FROM songs s JOIN hymn_books h ON h.hymn_book_id = s.hymn_book_id
+                WHERE s.lyrics_status != 'legacy') AS corpus";
         $field = 'text';
         $field = $query->caseSensitive ? $field : 'LOWER(' . $field . ')';
         $field = 'CONVERT(' . $field . ' USING utf8mb4) COLLATE utf8mb4_bin';
@@ -100,7 +108,7 @@ final class SearchEngine
         if ($query->page > max(1, (int) ceil($count / $perPage))) {
             throw new InvalidArgumentException('Cette page de résultats n’existe pas.');
         }
-        $order = $bookName === null ? 'global_book_id, chapter, verse, bible_verse_id' : 'song_number, verse';
+        $order = $bookName === null ? 'global_book_id, chapter, verse, bible_verse_id' : 'song_number, verse, metadata_only';
         $results = $this->db->query(
             'SELECT * FROM ' . $table . ' WHERE ' . $where . ' ORDER BY ' . $order
             . ' LIMIT ' . $perPage . ' OFFSET ' . (($query->page - 1) * $perPage),

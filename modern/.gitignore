@@ -61,6 +61,8 @@ Vagrantfile
 !/writable/uploads/index.html
 
 /writable/bibles/
+/writable/song-backups/
+/writable/song-imports/
 
 /writable/debugbar/*
 !/writable/debugbar/index.html

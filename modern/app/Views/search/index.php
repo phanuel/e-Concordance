@@ -50,11 +50,13 @@ $this->setData(['title' => $title]);
                 $url = $book === null
                     ? 'bible/read/' . $row['book_identifier'] . '/' . (int) $row['chapter']
                         . ((int) $row['verse'] === 0 ? '' : '/' . (int) $row['verse'])
-                    : 'songs/read/' . $book['identifier'] . '/' . (int) $row['song_number'] . '/' . (int) $row['verse'];
+                    : 'songs/read/' . $book['identifier'] . '/' . (int) $row['song_number']
+                        . ((int) $row['metadata_only'] === 1 ? '' : '/' . (int) $row['verse']);
                 $reference = $book === null
                     ? $row['book_abbreviation'] . ' ' . $row['chapter']
                         . ((int) $row['verse'] === 0 ? ' (en-tête)' : ' v.' . $row['verse'])
-                    : 'Cantique ' . $row['song_number'] . ', ' . ((int) $row['verse'] === 0 ? 'refrain' : 'strophe ' . $row['verse']);
+                    : 'Cantique ' . $row['song_number'] . ', ' . ((int) $row['metadata_only'] === 1
+                        ? 'référence uniquement' : ((int) $row['verse'] === 0 ? 'refrain' : 'strophe ' . $row['verse']));
                 ?>
                 <li>
                     <a href="<?= esc($book === null ? BibleRepository::url($url, $edition) : site_url($url), 'attr') ?>"><?= esc($reference) ?></a>
@@ -79,6 +81,10 @@ $this->setData(['title' => $title]);
         regex sont traités comme du texte, pas comme des jokers.</p>
     <p>Verbe : saisir un seul infinitif avec ses accents. Les flexions proviennent du dictionnaire existant.</p>
     <p>La combinaison casse sensible et accents insensibles reste indisponible en mode chaîne de caractères.</p>
-    <?php if ($book !== null): ?><p>Un numéro de cantique permet d’accéder directement à sa lecture.</p><?php endif ?>
+    <?php if ($book !== null): ?>
+        <p>Un numéro de cantique permet d’accéder directement à sa lecture.</p>
+        <p>Pour les références sans autorisation de republication, seuls le titre et les métadonnées disponibles
+            sont recherchés. Les paroles ne sont ni stockées ni indexées. Les autres résultats portent sur les strophes autorisées.</p>
+    <?php endif ?>
 </section>
 <?= $this->endSection() ?>

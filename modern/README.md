@@ -176,6 +176,144 @@ commande partagée ou versionnée. Le groupe de tests est choisi automatiquement
 par le framework en environnement `testing` ; les paramètres `default` ne sont
 pas utilisés.
 
+## Recueils, éditions et import des cantiques
+
+`/songs` liste les éditions importées, avec leurs identifiants propres. Le menu
+des index est construit depuis la base : ajouter un recueil ne nécessite pas
+de modifier les routes ni les vues. `collection_identifier` regroupe ses éditions.
+Les anciens liens vers un recueil supprimé retournent une 404 ; ses numéros ne
+sont jamais réaffectés silencieusement à un autre recueil.
+
+Catalogues Cantiquest identifiés le 30 novembre 2026 :
+
+| Édition | Source | Références |
+| --- | --- | ---: |
+| Hymnes et Cantiques, date non indiquée | <https://www.cantiquest.org/HeC.htm> | 271 |
+| Hymnes et Cantiques, 2022 | <https://www.cantiquest.org/HeC_Ed2022.htm> | 304 |
+| Venez à moi, EBLC, date non indiquée | <https://www.cantiquest.org/VAM.htm> | 263 |
+
+Il s'agit de **838 titres et références externes**, pas de paroles ni de
+partitions recopiées. Les catalogues ne fournissent pas d'attributions fiables :
+les auteurs/compositeurs restent non renseignés. Leurs liens PDF/MIDI/MP3 sont
+conservés sans télécharger ces fichiers. La mélodie bis du n° 200 HEC reste une
+ressource du même numéro. Le catalogue VAM va de 1 à 281, avec 18 absences :
+18, 44, 80, 157, 171, 191, 193, 197, 203, 211, 214, 236, 245, 252, 253, 254, 271, 272.
+Cela ne garantit ni un recueil complet ni toutes les éditions historiques.
+
+Remplacement local vérifié le 30 novembre 2026 : les 370 anciens cantiques et
+3426 strophes ont été sauvegardés avant remplacement par ces trois catalogues
+(838 références, 3056 liens externes, zéro strophe). Les sommes de contrôle
+des tables bibliques, langues et actualités sont restées identiques. Les 838
+fiches HTTP et recherches par titre, les lectures intégrales, index et exports
+ont été vérifiés. La pagination et le choix d'édition ont également été
+contrôlés dans le navigateur, sans téléchargement des ressources protégées.
+Aucune modification n'a été déployée sur l'hébergement distant.
+
+Les autorisations de republication des paroles et partitions n'étant pas
+établies, l'import initial est **uniquement référentiel**, avec zéro strophe.
+La recherche porte sur les titres et métadonnées disponibles, jamais sur des
+paroles protégées cachées. Les fichiers sources ne doivent pas être considérés
+comme libres du seul fait de leur disponibilité sur Internet.
+
+Depuis `modern/`, avec un compte d'administration limité à la base cible :
+
+```sh
+php spark migrate --all
+php spark songs:catalogue
+# Remplacer SHA256 par le nom du manifeste indiqué par la commande :
+php spark songs:import writable/song-imports/catalogue-SHA256.json
+# Seulement après validation et autorisation de remplacer tous les cantiques :
+php spark songs:import writable/song-imports/catalogue-SHA256.json --replace-all
+```
+
+Sans `--replace-all`, seule la validation est effectuée. Les chemins relatifs
+de ces commandes partent de `modern/`. Les catalogues attendus et leurs comptes
+sont déclarés dans `app/Config/SongCatalogues.php` ; un changement de structure
+ou de nombre fait échouer la collecte plutôt que de tronquer l'import.
+
+La migration ajoute les métadonnées d'édition et les droits, crée
+`song_resources`, et convertit les tables de cantiques en InnoDB. Faire une
+sauvegarde préalable à cette migration, car les changements de schéma MySQL ne
+sont pas transactionnels. Le remplacement valide le manifeste entier, sauvegarde
+et relit toutes les lignes des huit tables de cantiques dans un JSON privé
+`writable/song-backups/songs-*.json` (mode 0600), puis effectue suppression et
+réinsertion dans une transaction. Une erreur annule la transaction et conserve
+la sauvegarde. Les tables bibliques, langues et actualités ne sont pas modifiées.
+Les manifestes et sauvegardes sont ignorés par Git ; conserver une copie privée
+hors du serveur. Aucun de ces dossiers ne doit être exposé par le serveur HTTP.
+La commande refuse une sauvegarde dans `public/`.
+
+Restauration d'une sauvegarde produite par l'importeur, dans la même base et avec
+le même schéma migré :
+
+```sh
+php spark songs:restore writable/song-backups/songs-DATE-ALEA.json --replace-all
+```
+
+Elle sauvegarde d'abord l'état courant, vérifie tables et colonnes, puis restaure
+transactionnellement. Elle ne modifie pas les textes bibliques et ne restaure pas
+les fichiers PDF, qui doivent être sauvegardés séparément.
+
+### Ajouter un recueil ou des paroles autorisées
+
+Un manifeste JSON indépendant n'a pas besoin d'être enregistré dans
+`SongCatalogues.php`. Il contient `format: 1` et une liste `editions` :
+
+```json
+{
+  "format": 1,
+  "editions": [{
+    "identifier": "nouveau-recueil-2026",
+    "collection_identifier": "nouveau-recueil",
+    "name": "Nouveau recueil — 2026",
+    "edition_label": "Édition 2026",
+    "source_url": "https://example.org/catalogue",
+    "expected_count": 1,
+    "songs": [{
+      "number": 1,
+      "title": "Titre du cantique",
+      "source_url": "https://example.org/catalogue",
+      "lyrics_status": "reference",
+      "verses": [],
+      "resources": [{
+        "label": "Partition sur le site source",
+        "url": "https://example.org/partition.pdf",
+        "kind": "score"
+      }]
+    }]
+  }]
+}
+```
+
+**Le manifeste remplace la totalité des recueils**, pas uniquement celui ajouté :
+inclure toutes les éditions à conserver. Les identifiants et noms d'édition,
+numéros dans chaque édition et numéros de strophe doivent être uniques.
+Limites actuelles du schéma historique : 255 éditions, 20 000 cantiques par import,
+numéros de cantiques 1–65535 et strophes 0–255.
+
+Pour des paroles dont la réutilisation est autorisée, utiliser `lyrics_status`
+`public-domain` ou `licensed`, fournir `lyrics_licence`, `lyrics_credit`,
+`rights_evidence_url` et une liste `verses` de `{ "number": 1, "text": "..." }`.
+La strophe 1 est obligatoire ; 0 désigne le refrain. Ces déclarations doivent
+correspondre à des droits réellement vérifiés par l'opérateur. `reference` impose
+une liste vide. Les paroles autorisées et leurs métadonnées sont recherchées.
+
+Champs optionnels : `authors` (au plus deux auteurs, avec `last_name`,
+`first_name`, `birth_year`, `death_year`), `melody` (`name`, `alternative_name`,
+`author`, `remarks`), `meter` (par exemple `8.8.8.8`), `remarks`,
+`catalogue_note` au niveau de l'édition, et `resources` de type `score`, `audio`
+ou `source`. Les URL doivent être HTTPS, sans identifiants. Les personnes
+inconnues restent absentes, sans reprendre les attributions d'une autre édition.
+
+Une partition locale exige séparément `score` avec `filename`, `licence`,
+`credit`, `evidence_url`, et le PDF déjà présent dans `public/pdf/`. Une permission
+sur les paroles ne vaut pas permission sur l'arrangement musical ou la partition.
+
+Tests ciblés : `SongImportTest` (remplacement, sauvegarde/restauration,
+annulation sur erreur, droits, recherche et absence de fuite), et
+`SongCatalogueReaderTest` (comptes, doublons et URL). Ils utilisent uniquement
+la base jetable décrite ci-dessous.
+
 ## Lecture des cantiques
 
 Routes conservées : `/songs/read/{recueil}/{numéro?}/{strophe?}` et
@@ -189,10 +327,12 @@ de 271 ni des numéros contigus. La lecture intégrale possède des ancres uniqu
 par cantique et strophe, et des liens de navigation natifs. Les métadonnées des
 deux auteurs des paroles, de la musique, des mètres, des mélodies et des remarques
 sont affichées en texte échappé et reliées aux index correspondants.
-Le titre utilise la première ligne de la première strophe, même sans retour à
-la ligne. Les deux modes filtrent les textes français comme l'application initiale.
+Le titre utilise la première ligne de la première strophe, ou le titre du
+catalogue pour une référence sans paroles. Les deux modes filtrent les textes
+français comme l'application initiale.
 
-Les fichiers PDF ne sont pas dans le dépôt disponible. Copier les partitions dans
+Les fichiers PDF ne sont pas dans le dépôt disponible. Après vérification des
+droits de republication propres aux partitions, copier les fichiers autorisés dans
 `public/pdf/`, en conservant les noms présents dans `songs.pdf_file`. Un lien
 « Partition (PDF) » apparaît automatiquement sur la page individuelle seulement
 si le fichier est lisible et reste dans ce dossier après résolution des liens
@@ -205,7 +345,9 @@ Cette vérification ne valide pas le contenu PDF ; transférer uniquement des
 partitions de confiance, vérifier leur ouverture et leur accès HTTP sur alwaysdata.
 Leur transfert et la validation des liens sont un préalable à la bascule publique.
 Un recueil connu mais vide, ou des textes français manquants pour un cantique
-déclaré, provoquent une 503 journalisée. Les cibles inexistantes provoquent une 404.
+déclaré lisible, provoquent une 503 journalisée. Les références sans paroles
+affichent un avertissement et les liens externes ; une ancienne cible de strophe
+est redirigée vers leur fiche. Les cibles inexistantes provoquent une 404.
 
 `SongReadingTest` utilise le même schéma MariaDB réel et la même base jetable
 que les tests bibliques. Ses fixtures effacent les tables `song_verses`, `songs`,
@@ -238,6 +380,9 @@ tables. Les débuts de strophes entre guillemets doubles sont inclus, les refrai
 et les langues autres que le français sont exclus. La première ligne est
 conservée même sans retour à la ligne. Les liens portent vers la bonne strophe.
 Toutes les lettres sont accessibles, et les choix de mètres reflètent les données.
+Les références sans paroles utilisent uniquement leur titre dans l'index et
+le CSV ; leur numéro de strophe de compatibilité est 1 et le lien redirige
+vers la fiche sans paroles. Des attributions absentes donnent un index vide.
 
 Les index de métadonnées regroupent les deux auteurs des paroles et les différentes
 mélodies d'un même auteur, sans dupliquer les numéros de cantiques. Ils utilisent
@@ -260,8 +405,11 @@ Une recherche vide affiche le formulaire et l'aide sans interroger les textes.
 Les résultats bibliques recherchent le texte des versets importés de la version
 choisie, sans les appels ni le contenu des notes. Les en-têtes non numérotés
 sont indexés séparément sous le numéro zéro et liés au chapitre.
-Les cantiques recherchent `text` dans le recueil demandé, uniquement en français,
-avec les refrains inclus comme dans la recherche historique.
+Les cantiques recherchent les strophes autorisées en français (refrains inclus)
+et, pour les imports nouveaux, une entrée distincte de métadonnées par cantique
+(titre, auteurs, mélodie, mètre). Les résultats de métadonnées sont signalés
+« référence uniquement » et liés à la fiche, sans fausse strophe.
+Le corpus est isolé par édition. Les références protégées n'indexent aucune parole.
 
 - Par mots : mots entiers, ordre indifférent, ponctuation courante ignorée.
 - Chaîne de caractères : portion contiguë de texte.
@@ -408,18 +556,19 @@ MariaDB privée sans écoute réseau. L'export original n'a pas été modifié n
 versionné. Les propriétaires des vues ont été adaptés dans le flux d'import.
 La base de recette est séparée de la base des fixtures destructives.
 
-Volumes constatés : 66 livres, 31229 lignes bibliques (en-têtes inclus),
+Volumes historiques avant remplacement : 66 livres, 31229 lignes bibliques (en-têtes inclus),
 370 cantiques, 3426 strophes dans les vues, 359466 lignes de flexions et
 5 actualités. Les textes bibliques et de cantiques ne contiennent pas de balises HTML.
 
 La suite en lecture seule `acceptance/RealDataTest.php` vérifie tous les chapitres
-déclarés et les pages initiales de livres de chaque version importée, les 370 lectures individuelles,
+déclarés et les pages initiales de livres de chaque version importée, toutes les lectures individuelles,
 les recueils complets, les principales pages d'index et exports, et des recherches
 de référence comparées au corpus sélectionné, y compris les flexions de `jaillir`.
 Elle impose le nom `econcordance_acceptance` et un préfixe vide.
 
 Pour la reproduire, importer une copie complète dans une base privée portant ce
-nom, appliquer la migration et importer les deux versions OSIS dans cette copie,
+nom, appliquer les migrations et importer les deux versions OSIS et le manifeste
+de cantiques dans cette copie,
 configurer le groupe `database.tests.*` vers cette copie, puis lancer :
 
 ```sh

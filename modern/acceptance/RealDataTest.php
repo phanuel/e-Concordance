@@ -57,6 +57,8 @@ final class RealDataTest extends CIUnitTestCase
     public function testEveryCantiqueAndWholeCollectionsRender(): void
     {
         $repository = new SongRepository();
+        $db = Database::connect('tests');
+        $this->get('/songs')->assertStatus(200);
         foreach (Database::connect('tests')->table('hymn_books')->get()->getResultArray() as $book) {
             $numbers = $repository->numbers((int) $book['hymn_book_id']);
             $this->assertNotEmpty($numbers);
@@ -64,6 +66,16 @@ final class RealDataTest extends CIUnitTestCase
                 $result = $this->get('/songs/read/' . $book['identifier'] . '/' . $number);
                 $result->assertStatus(200);
                 $this->assertStringNotContainsString('<script>', $result->response()->getBody());
+                $song = $repository->song((int) $book['hymn_book_id'], $number);
+                if ($song['lyrics_status'] === 'reference') {
+                    $result->assertSee('Paroles non reproduites');
+                    $this->assertSame(0, $db->table('song_verses')
+                        ->where('song_id', $song['song_id'])->countAllResults());
+                    $query = new SearchQuery($song['title'], 'literal', false, false, 1);
+                    $matches = (new SearchEngine($db))->search($query, $book['name']);
+                    $this->assertGreaterThan(0, $matches['count']);
+                    $this->assertSame('1', (string) $matches['results'][0]['metadata_only']);
+                }
             }
             $this->get('/songs/readall/' . $book['identifier'])->assertStatus(200);
             foreach (['index', 'index_authors_lyrics', 'index_authors_melodies', 'index_meters', 'index_csv'] as $path) {

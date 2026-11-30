@@ -22,7 +22,7 @@
                 <?php foreach ([
                     '' => 'Accueil',
                     'bible' => 'Bible',
-                    'songs/search/hymnes-et-cantiques' => 'Cantiques',
+                    'songs' => 'Cantiques',
                     'index/news' => 'Nouveautés',
                     'index/contact' => 'Contact',
                 ] as $path => $label): ?>
@@ -31,7 +31,7 @@
                     $active = match ($path) {
                         '' => in_array($current, ['', 'index', 'index/index'], true),
                         'bible' => $current === 'bible' || str_starts_with($current, 'bible/'),
-                        'songs/search/hymnes-et-cantiques' => str_starts_with($current, 'songs/'),
+                        'songs' => $current === 'songs' || str_starts_with($current, 'songs/'),
                         default => $current === $path,
                     };
                     ?>

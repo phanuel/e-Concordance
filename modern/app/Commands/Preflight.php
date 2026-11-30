@@ -52,10 +52,25 @@ final class Preflight extends BaseCommand
                         [$view],
                     )->getRowArray();
                     $check(($row['TABLE_TYPE'] ?? null) === 'VIEW', 'Database view ' . $view);
-                    if (($row['TABLE_TYPE'] ?? null) === 'VIEW') {
+                    if (($row['TABLE_TYPE'] ?? null) === 'VIEW' && $view !== 'song_verses_v') {
                         $count = (int) $db->table($view)->countAllResults();
                         $check($count > 0, 'Data available in ' . $view);
                     }
+                }
+                $songSchema = $db->fieldExists('lyrics_status', 'songs') && $db->tableExists('song_resources');
+                $check($songSchema, 'Song edition schema migrated');
+                if ($songSchema) {
+                    $missingLyrics = $db->query(
+                        "SELECT COUNT(*) AS count FROM songs s
+                         WHERE s.lyrics_status != 'reference'
+                         AND NOT EXISTS (SELECT 1 FROM song_verses v WHERE v.song_id = s.song_id AND v.verse = 1)",
+                    )->getRowArray()['count'];
+                    $check((int) $missingLyrics === 0, 'Readable songs have a first stanza; references need no lyrics');
+                    $protectedLyrics = $db->query(
+                        "SELECT COUNT(*) AS count FROM song_verses v JOIN songs s ON s.song_id = v.song_id
+                         WHERE s.lyrics_status = 'reference'",
+                    )->getRowArray()['count'];
+                    $check((int) $protectedLyrics === 0, 'No lyrics stored for reference-only songs');
                 }
                 if (! $db->tableExists('bible_editions')) {
                     $check(false, 'Bible edition schema migrated');
