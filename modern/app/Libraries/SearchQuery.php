@@ -12,6 +12,7 @@ final class SearchQuery
         public readonly bool $caseSensitive,
         public readonly bool $accentsSensitive,
         public readonly int $page,
+        public readonly string $bibleBook = '',
     ) {
         if (! mb_check_encoding($text, 'UTF-8') || mb_strlen($text) > 500) {
             throw new InvalidArgumentException('La recherche doit contenir au maximum 500 caractères UTF-8 valides.');
@@ -22,6 +23,9 @@ final class SearchQuery
         if ($page < 1 || $page > 1000000) {
             throw new InvalidArgumentException('Le numéro de page doit être compris entre 1 et 1000000.');
         }
+        if ($bibleBook !== '' && (strlen($bibleBook) > 80 || ! preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $bibleBook))) {
+            throw new InvalidArgumentException('Filtre de livre biblique invalide.');
+        }
         if ($mode === 'literal' && $caseSensitive && ! $accentsSensitive) {
             throw new InvalidArgumentException("Ce mode de recherche ne supporte pas la casse sensible avec l'accentuation insensible.");
         }
@@ -30,7 +34,7 @@ final class SearchQuery
     /** @param array<string, mixed> $params */
     public static function fromArray(array $params): self
     {
-        foreach (['query', 'mode', 'cs', 'as', 'page', 'more'] as $key) {
+        foreach (['query', 'mode', 'cs', 'as', 'page', 'more', 'book'] as $key) {
             if (isset($params[$key]) && ! is_string($params[$key])) {
                 throw new InvalidArgumentException('Les paramètres de recherche doivent être des valeurs simples.');
             }
@@ -47,7 +51,7 @@ final class SearchQuery
         }
 
         return new self($params['query'] ?? '', $params['mode'] ?? 'and',
-            ($params['cs'] ?? '') === 'on', ($params['as'] ?? '') === 'on', (int) $page);
+            ($params['cs'] ?? '') === 'on', ($params['as'] ?? '') === 'on', (int) $page, $params['book'] ?? '');
     }
 
     /** @return array<string, string|int> */
@@ -57,6 +61,6 @@ final class SearchQuery
             'query' => $this->text, 'mode' => $this->mode,
             'cs' => $this->caseSensitive ? 'on' : '',
             'as' => $this->accentsSensitive ? 'on' : '', 'page' => $page,
-        ];
+        ] + ($this->bibleBook === '' ? [] : ['book' => $this->bibleBook]);
     }
 }

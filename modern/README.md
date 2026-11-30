@@ -416,9 +416,43 @@ dans l'ordre biblique, avec les nombres lisibles sans JavaScript. Le comptage
 porte sur tous les résultats de l'édition choisie, pas uniquement la page courante,
 et respecte le mode et les sensibilités sélectionnés. Il compte les résultats
 (en-têtes inclus), pas les occurrences d'un mot. Les livres sans résultat sont
-omis ; aucun histogramme n'est affiché pour une recherche vide, sans résultat,
+omis ; aucun histogramme n'est affiché pour une recherche vide, sans correspondance
+dans toute la Bible,
 par sens ou dans les cantiques. Le regroupement SQL remplace le comptage global :
 pas de balayage supplémentaire des textes pour produire le graphique.
+
+Le sélecteur **Livre biblique** limite les résultats à un livre et conserve
+l'édition et les options lors de la pagination ou du passage à la recherche
+par sens. Les noms de livres dans l'histogramme sont cliquables et repartent
+à la première page. La répartition reste celle de toute la Bible, même avec
+un filtre actif : on peut ainsi choisir un autre livre. Le total des résultats
+et la pagination concernent uniquement le livre sélectionné. Le lien
+« Rechercher dans toute la Bible » retire le filtre.
+Les filtres inconnus ou composites sont rejetés avec une 422 explicite.
+Pour la recherche par sens, le service applique le filtre au classement complet
+avant le seuil et les lots, pas aux seuls résultats déjà affichés. Le classement
+de la dernière requête est réutilisé lorsqu'on change de livre. Redémarrer le
+service Python après déploiement de cette évolution ; les index existants
+n'ont pas besoin d'être reconstruits.
+
+Une référence saisie dans le champ ouvre directement la lecture :
+`Jean 3:16`, `Jn 3.16`, `Genèse 1,2`, `1 Jn 2:3`, ou `Ps 23` pour un chapitre.
+Les noms, identifiants, abréviations importées, codes OSIS et abréviations
+françaises usuelles sont reconnus sans sensibilité à la casse ni aux accents.
+Le passage doit exister dans l'édition choisie, sinon une erreur 422 est affichée.
+Une référence explicite prime sur le filtre de livre ; l'édition reste conservée.
+Les plages de versets et les références multiples ne sont pas interprétées.
+
+Chaque résultat biblique numéroté propose **Voir le contexte**, dans les deux
+modes de recherche. À l'ouverture seulement, une requête charge au plus
+deux versets avant et deux après dans le même chapitre et la même édition.
+Le verset trouvé est distingué dans cet extrait. Le contenu est conservé
+jusqu'au changement de page, y compris pour les résultats ajoutés par sens ;
+aucune prélecture ni requête par résultat à l'affichage initial.
+En cas d'échec, un message et un bouton de nouvelle tentative apparaissent.
+Sans JavaScript, le lien « Lire le chapitre » reste disponible.
+La route `bible/context/<livre>/<chapitre>/<verset>` ne retourne que cet
+extrait échappé et rejette les passages absents avec une 404.
 
 - Par mots : mots entiers, ordre indifférent, ponctuation courante ignorée.
 - Chaîne de caractères : portion contiguë de texte.
@@ -481,7 +515,11 @@ HTML et respecte les termes, accents et limites de mots. Le comptage utilise
 `COUNT(*)` au lieu de `SQL_CALC_FOUND_ROWS`/`FOUND_ROWS`.
 
 `SearchTest` couvre les options de sensibilité, les trois modes, les flexions,
-les frontières de mots, le surlignage, la pagination et les rejets. Il compare
+les frontières de mots, le surlignage, la pagination, les références directes,
+les filtres et les rejets. `BibleReferenceTest` vérifie les formats de références ;
+`BibleReadingTest` couvre aussi les limites, l'édition et l'échappement du contexte.
+`semantic/test_engine.py` vérifie le filtrage avant le seuil et la pagination,
+sans réencoder une requête lorsqu'on change de livre. `SearchTest` compare
 aussi une recherche ordinaire à la requête SQL historique. Les fixtures effacent
 les tables des fixtures de lecture ainsi que `verbs_flections` et `verbs_infinitive`,
 uniquement dans la base jetable imposée. La comparaison SQL historique utilise

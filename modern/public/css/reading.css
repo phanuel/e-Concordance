@@ -423,6 +423,29 @@ button:hover {
     background: #edf5fa;
 }
 
+.search-context {
+    margin: .5rem 0 1.25rem;
+    padding: .5rem .75rem;
+    border: 1px solid var(--line);
+    border-radius: .4rem;
+}
+
+.search-context summary {
+    color: var(--link);
+    cursor: pointer;
+}
+
+.search-context-verses li {
+    padding: .3rem;
+    white-space: pre-line;
+}
+
+.search-context-current {
+    background: #edf5fa;
+    border-left: .2rem solid var(--link);
+    font-weight: 600;
+}
+
 .search-result-heading h2 {
     margin: .35rem 0;
 }

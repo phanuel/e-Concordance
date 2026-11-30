@@ -18,11 +18,14 @@ final class SearchEngine
         $this->db = $db ?? Database::connect();
     }
 
-    /** @return array{results: list<array<string, mixed>>, count: int, perPage: int, pattern: string, forms: list<string>, bookCounts: list<array{name: string, count: int}>} */
+    /** @return array{results: list<array<string, mixed>>, count: int, perPage: int, pattern: string, forms: list<string>, bookCounts: list<array{identifier: string, name: string, count: int}>} */
     public function search(SearchQuery $query, ?string $bookName = null, ?string $edition = null): array
     {
         if ($query->mode === 'semantic') {
             throw new InvalidArgumentException('La recherche par sens utilise un moteur distinct.');
+        }
+        if ($bookName !== null && $query->bibleBook !== '') {
+            throw new InvalidArgumentException('Le filtre de livre biblique est réservé à la Bible.');
         }
         $text = Normalizer::normalize($query->text, Normalizer::FORM_C);
         if ($text === false) {
@@ -109,14 +112,19 @@ final class SearchEngine
         $bookCounts = [];
         if ($bookName === null) {
             $groups = $this->db->query(
-                'SELECT book_name, COUNT(*) AS count FROM ' . $table . ' WHERE ' . $where
-                . ' GROUP BY global_book_id, bible_book_id, book_name ORDER BY global_book_id, bible_book_id',
+                'SELECT book_identifier, book_name, COUNT(*) AS count FROM ' . $table . ' WHERE ' . $where
+                . ' GROUP BY global_book_id, bible_book_id, book_identifier, book_name ORDER BY global_book_id, bible_book_id',
                 $params,
             )->getResultArray();
             foreach ($groups as $group) {
-                $bookCounts[] = ['name' => $group['book_name'], 'count' => (int) $group['count']];
+                $bookCounts[] = ['identifier' => $group['book_identifier'], 'name' => $group['book_name'], 'count' => (int) $group['count']];
             }
-            $count = array_sum(array_column($bookCounts, 'count'));
+            $count = array_sum(array_column(array_filter($bookCounts,
+                static fn (array $row): bool => $query->bibleBook === '' || $row['identifier'] === $query->bibleBook), 'count'));
+            if ($query->bibleBook !== '') {
+                $where .= ' AND book_identifier = ?';
+                $params[] = $query->bibleBook;
+            }
         } else {
             $count = (int) $this->db->query('SELECT COUNT(*) AS count FROM ' . $table . ' WHERE ' . $where, $params)
                 ->getRowArray()['count'];

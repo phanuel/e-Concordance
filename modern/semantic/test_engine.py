@@ -123,6 +123,35 @@ class SemanticIndexTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     search.search("darby", "a" * 64, "gloire", page)
 
+    def test_book_filter_is_applied_before_threshold_and_pagination(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            vectors = np.zeros((23, DIMENSIONS), dtype=np.int8)
+            vectors[:, 0] = 127
+            vectors[0, :2] = [100, 100]
+            references = np.array([[1, 1, i + 1] for i in range(7)]
+                                  + [[19, 1, i + 1] for i in range(16)])
+            np.savez(path / "darby.npz", references=references,
+                     vectors=vectors, edition="darby", source="a" * 64, model="model")
+            encoder = FakeEncoder()
+            encoder.encode = Mock(wraps=encoder.encode)
+            search = Search(encoder, path)
+            first = search.search("darby", "a" * 64, "gloire", book=19)
+            self.assertEqual(references[7:17].tolist(), first["references"])
+            second = search.search("darby", "a" * 64, "gloire", 2, book=19)
+            self.assertEqual(references[17:22].tolist(), second["references"])
+            last = search.search("darby", "a" * 64, "gloire", 3, book=19)
+            self.assertEqual(references[22:].tolist(), last["references"])
+            self.assertFalse(last["has_more"])
+            genesis = search.search("darby", "a" * 64, "gloire", book=1)
+            self.assertEqual(references[1:7].tolist(), genesis["references"])
+            self.assertEqual([[1, 1, 1]], search.search("darby", "a" * 64, "gloire", 2, book=1)["references"])
+            self.assertEqual([], search.search("darby", "a" * 64, "gloire", book=40)["references"])
+            self.assertEqual(1, encoder.encode.call_count)
+            for book in [0, -1, True, "19", 65536]:
+                with self.assertRaises(ValueError):
+                    search.search("darby", "a" * 64, "gloire", book=book)
+
 
 if __name__ == "__main__":
     unittest.main()

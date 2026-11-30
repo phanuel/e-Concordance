@@ -93,6 +93,27 @@ final class Bible extends BaseController
             ]));
     }
 
+    public function context(string $identifier, string $chapter, string $verse): ResponseInterface
+    {
+        $chapterNumber = $this->number($chapter);
+        $targetVerse = $this->number($verse);
+        $edition = BibleRepository::selected($this->request->getGet('version'));
+        $repository = new BibleRepository(null, $edition);
+        $book = $repository->book($identifier);
+        if ($book === null || $chapterNumber > (int) $book['chapters']) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+        $verses = $repository->context((int) $book['bible_book_id'], $chapterNumber, $targetVerse);
+        if (! in_array($targetVerse, array_map(static fn (array $row): int => (int) $row['verse'], $verses), true)) {
+            throw PageNotFoundException::forPageNotFound();
+        }
+        return $this->response->setHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->setBody(view('bible/context', [
+                'verses' => $verses, 'targetVerse' => $targetVerse,
+                'reference' => $book['name'] . ' ' . $chapterNumber,
+            ]));
+    }
+
     private function number(string $value): int
     {
         if (! ctype_digit($value) || strlen($value) > 3 || (int) $value < 1 || (int) $value > 255) {

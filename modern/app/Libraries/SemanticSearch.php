@@ -5,6 +5,8 @@ namespace App\Libraries;
 use CodeIgniter\Database\BaseConnection;
 use Closure;
 use Config\Database;
+use App\Models\BibleRepository;
+use InvalidArgumentException;
 use JsonException;
 
 final class SemanticSearch
@@ -20,8 +22,16 @@ final class SemanticSearch
     /** @return array{results: list<array<string, mixed>>, count: int, hasMore: bool, start: int} */
     public function search(SearchQuery $query, string $edition, string $source): array
     {
+        $bookId = null;
+        if ($query->bibleBook !== '') {
+            $book = (new BibleRepository($this->db, $edition))->book($query->bibleBook);
+            if ($book === null) {
+                throw new InvalidArgumentException('Livre biblique inconnu pour cette recherche.');
+            }
+            $bookId = (int) $book['bible_book_id'];
+        }
         $body = $this->transport === null
-            ? $this->request($query->text, $edition, $source, $query->page)
+            ? $this->request($query->text, $edition, $source, $query->page, $bookId)
             : ($this->transport)($query->text, $edition, $source, $query->page);
         if (strlen($body) > 16384) {
             throw new SemanticSearchException('Semantic service response is too large.');
@@ -63,6 +73,9 @@ final class SemanticSearch
                 throw new SemanticSearchException('Invalid semantic result reference.');
             }
             $key = implode(':', $reference);
+            if ($bookId !== null && $reference[0] !== $bookId) {
+                throw new SemanticSearchException('Semantic result is outside the selected book.');
+            }
             if (isset($unique[$key])) {
                 throw new SemanticSearchException('Duplicate semantic result reference.');
             }
@@ -102,13 +115,13 @@ final class SemanticSearch
         return ['results' => $results, 'count' => $count, 'hasMore' => $hasMore, 'start' => $start];
     }
 
-    private function request(string $text, string $edition, string $source, int $page): string
+    private function request(string $text, string $edition, string $source, int $page, ?int $bookId): string
     {
         $url = env('semantic.url', 'http://127.0.0.1:8765/search');
         if (! is_string($url) || ! preg_match('~^http://127\.0\.0\.1:[0-9]{1,5}/search$~D', $url)) {
             throw new SemanticSearchException('Invalid semantic service URL.');
         }
-        $payload = json_encode(['query' => $text, 'edition' => $edition, 'source' => $source, 'page' => $page], JSON_THROW_ON_ERROR);
+        $payload = json_encode(['query' => $text, 'edition' => $edition, 'source' => $source, 'page' => $page, 'book' => $bookId], JSON_THROW_ON_ERROR);
         $handle = curl_init($url);
         if ($handle === false) {
             throw new SemanticSearchException('Unable to initialize semantic service request.');

@@ -16,6 +16,14 @@ $this->setData(['title' => $title]);
 <form method="get" action="<?= esc(site_url($path), 'attr') ?>">
     <?php if ($book === null): ?>
         <?= view('bible/edition-select', compact('edition', 'editions')) ?>
+        <label>Livre biblique
+            <select name="book">
+                <option value="">Toute la Bible</option>
+                <?php foreach ($bibleBooks ?? [] as $bibleBook): ?>
+                    <option value="<?= esc($bibleBook['identifier'], 'attr') ?>" <?= ($query?->bibleBook ?? '') === $bibleBook['identifier'] ? 'selected' : '' ?>><?= esc($bibleBook['name']) ?></option>
+                <?php endforeach ?>
+            </select>
+        </label>
     <?php endif ?>
     <div class="search-query">
         <label for="search-query">Texte à rechercher</label>
@@ -49,6 +57,7 @@ $this->setData(['title' => $title]);
 </form>
 <?php if ($book === null): ?>
     <script src="<?= esc(base_url('js/search-autocomplete.js'), 'attr') ?>" defer></script>
+    <script src="<?= esc(base_url('js/search-context.js'), 'attr') ?>" defer></script>
 <?php endif ?>
 <?php if ($error !== null): ?>
     <p role="alert"><?= esc($error) ?></p>
@@ -67,6 +76,12 @@ $this->setData(['title' => $title]);
             Les éléments correspondants sont surlignés.</p>
     <?php endif ?>
     </header>
+    <?php if (($filteredBook ?? null) !== null): ?>
+        <p>Recherche limitée au livre : <strong><?= esc($filteredBook['name']) ?></strong>.
+            <a href="<?= esc(site_url($path) . '?' . http_build_query(array_replace(
+                $query->parameters(1), ['book' => '', 'version' => $edition])), 'attr') ?>">Rechercher dans toute la Bible</a>
+        </p>
+    <?php endif ?>
     <?php if ($query->mode === 'verb'): ?>
         <p>Les homographes peuvent produire des résultats inattendus.
             Les formes conjuguées gardent leurs accents.</p>
@@ -77,7 +92,8 @@ $this->setData(['title' => $title]);
         <details class="search-histogram" open>
             <summary>Histogramme des résultats par livre</summary>
             <p>Tous les résultats de l’édition choisie, toutes pages confondues.
-                Seuls les livres ayant des résultats sont affichés, dans l’ordre biblique.</p>
+                Cette répartition reste globale, même avec un filtre actif.
+                Cliquez sur un livre pour limiter les résultats à celui-ci.</p>
             <table>
                 <caption class="visually-hidden">Nombre de résultats par livre de la Bible</caption>
                 <thead>
@@ -86,7 +102,9 @@ $this->setData(['title' => $title]);
                 <tbody>
                     <?php foreach ($result['bookCounts'] as $bookCount): ?>
                         <tr>
-                            <th scope="row"><?= esc($bookCount['name']) ?></th>
+                            <th scope="row"><a href="<?= esc(site_url($path) . '?' . http_build_query(array_replace(
+                                $query->parameters(1), ['book' => $bookCount['identifier'], 'version' => $edition])), 'attr') ?>"
+                                <?= $query->bibleBook === $bookCount['identifier'] ? 'aria-current="true"' : '' ?>><?= esc($bookCount['name']) ?></a></th>
                             <td><span class="search-histogram-bar" aria-hidden="true"
                                 style="width: <?= round(100 * $bookCount['count'] / $maximumBookCount, 2) ?>%"></span></td>
                             <td><?= $bookCount['count'] ?></td>
@@ -120,6 +138,20 @@ $this->setData(['title' => $title]);
                     <a href="<?= esc($book === null ? BibleRepository::url($url, $edition) : site_url($url), 'attr') ?>"><?= esc($reference) ?></a>
                     <p class="metadata"><?= $query->mode === 'semantic'
                         ? esc($row['text']) : SearchEngine::highlight($row['text'], $result['pattern']) ?></p>
+                    <?php if ($book === null && (int) $row['verse'] > 0): ?>
+                        <details class="search-context" data-search-context
+                            data-context-url="<?= esc(BibleRepository::url('bible/context/' . $row['book_identifier']
+                                . '/' . (int) $row['chapter'] . '/' . (int) $row['verse'], $edition), 'attr') ?>">
+                            <summary>Voir le contexte <span class="visually-hidden">de <?= esc($reference) ?></span></summary>
+                            <div data-context-content>
+                                <p>Deux versets avant et après, dans le même chapitre.
+                                    Sans JavaScript, utilisez le lien de lecture ci-dessous.</p>
+                            </div>
+                            <p data-context-status role="status" aria-live="polite"></p>
+                            <button type="button" data-context-retry hidden>Réessayer</button>
+                            <a href="<?= esc(BibleRepository::url($url, $edition), 'attr') ?>">Lire le chapitre</a>
+                        </details>
+                    <?php endif ?>
                 </li>
             <?php endforeach ?>
         </ol>
@@ -146,7 +178,7 @@ $this->setData(['title' => $title]);
             Pour explorer aussi des passages liés au sens de votre demande :
             <a class="nav-button" href="<?= esc(site_url($path) . '?' . http_build_query([
                 'query' => $query->text, 'mode' => 'semantic', 'version' => $edition,
-            ]), 'attr') ?>">Étendre la recherche par sens</a>
+            ] + ($query->bibleBook === '' ? [] : ['book' => $query->bibleBook])), 'attr') ?>">Étendre la recherche par sens</a>
         </p>
     <?php endif ?>
     </div>
@@ -161,6 +193,9 @@ $this->setData(['title' => $title]);
     <p>Verbe : saisir un seul infinitif avec ses accents. Les flexions proviennent du dictionnaire existant.</p>
     <p>La combinaison casse sensible et accents insensibles reste indisponible en mode chaîne de caractères.</p>
     <?php if ($book === null): ?>
+        <p>Une référence telle que « Jean 3:16 », « Jn 3.16 » ou « Ps 23 » ouvre directement
+            le passage dans l’édition choisie, indépendamment du filtre de livre.
+            Le filtre « Livre biblique » s’applique aux recherches textuelles et par sens.</p>
         <p>Dans le champ de recherche, des mots sont suggérés dès deux lettres.
             Utilisez les flèches puis Entrée, ou cliquez sur un mot. Échap ferme les suggestions.</p>
         <h3>Recherche par sens : explorer une idée</h3>

@@ -100,6 +100,39 @@ final class BibleReadingTest extends CIUnitTestCase
         $this->assertStringContainsString('aria-current="page">2</a>', $body);
     }
 
+    public function testInlineContextIsBoundedToFiveVersesOfSameChapterAndEdition(): void
+    {
+        $db = Database::connect('tests');
+        for ($verse = 2; $verse <= 7; $verse++) {
+            $db->table('bible_edition_verses')->insert([
+                'edition_id' => 'darby', 'bible_book_id' => 1, 'chapter' => 2,
+                'verse' => $verse, 'text' => 'Contexte fictif ' . $verse,
+            ]);
+        }
+        foreach ([1 => [1, 2, 3], 4 => [2, 3, 4, 5, 6], 7 => [5, 6, 7]] as $target => $expected) {
+            $response = $this->get('/bible/context/genese/2/' . $target);
+            $response->assertStatus(200);
+            $response->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+            $html = $response->response()->getBody();
+            preg_match_all('/<li value="(\d+)"/', $html, $matches);
+            $this->assertSame($expected, array_map('intval', $matches[1]));
+            $this->assertStringContainsString('value="' . $target . '" class="search-context-current" aria-current="true"', $html);
+        }
+        $revised = $this->get('/bible/context/genese/1/1?version=darby-revisee');
+        $revised->assertStatus(200);
+        $html = $revised->response()->getBody();
+        $this->assertStringContainsString('Révision fictive', $html);
+        $this->assertStringContainsString('&lt;script&gt;', $html);
+        $this->assertStringNotContainsString('<script>', $html);
+        $this->assertStringNotContainsString('En-tête', $html);
+    }
+
+    public function testInlineContextRejectsMissingVerse(): void
+    {
+        $this->expectException(PageNotFoundException::class);
+        $this->get('/bible/context/genese/1/3');
+    }
+
     public function testSingleChapterBookAndPsalmTitles(): void
     {
         $this->get('/bible/read/jude')->assertSee('Jude', 'h1');

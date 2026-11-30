@@ -54,6 +54,15 @@ final class BibleRepository
     }
 
     /** @return list<array<string, mixed>> */
+    public function context(int $bookId, int $chapter, int $verse): array
+    {
+        return $this->db->table('bible_edition_verses')->select('verse, text')
+            ->where('edition_id', $this->edition)->where('bible_book_id', $bookId)->where('chapter', $chapter)
+            ->where('verse >=', max(1, $verse - 2))->where('verse <=', $verse + 2)
+            ->orderBy('verse')->get()->getResultArray();
+    }
+
+    /** @return list<array<string, mixed>> */
     public function editions(): array
     {
         return $this->db->table('bible_editions')->orderBy('edition_id')->get()->getResultArray();

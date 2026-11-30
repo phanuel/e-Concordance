@@ -115,7 +115,7 @@ class Search:
         self.ranking_key = None
         self.ranking = None
 
-    def search(self, edition, source, query, page=1):
+    def search(self, edition, source, query, page=1, book=None):
         if not isinstance(edition, str) or not EDITION.fullmatch(edition) or len(edition) > 64:
             raise ValueError("Invalid edition")
         if not isinstance(source, str) or not SHA256.fullmatch(source):
@@ -124,6 +124,8 @@ class Search:
             raise ValueError("Invalid search text")
         if type(page) is not int or page < 1 or page > 1000000:
             raise ValueError("Invalid results page")
+        if book is not None and (type(book) is not int or book < 1 or book > 65535):
+            raise ValueError("Invalid Bible book")
         path = self.index_dir / (edition + ".npz")
         stat = path.stat()
         key = (edition, stat.st_ino, stat.st_mtime_ns, stat.st_size)
@@ -154,8 +156,14 @@ class Search:
             self.ranking = (order, scores)
             self.ranking_key = ranking_key
         order, scores = self.ranking
+        if book is not None:
+            order = order[references[order, 0] == book]
+        if not len(order):
+            if page > 1:
+                raise ValueError("Results page does not exist")
+            return {"references": [], "scores": [], "has_more": False, "start": 0}
         threshold = max(MINIMUM_SCORE, float(scores[order[0]]) - MAXIMUM_SCORE_GAP)
-        initial = min(INITIAL_LIMIT, int(np.count_nonzero(scores >= threshold)))
+        initial = min(INITIAL_LIMIT, int(np.count_nonzero(scores[order] >= threshold)))
         start = 0 if page == 1 else initial + (page - 2) * MORE_SIZE
         stop = initial if page == 1 else start + MORE_SIZE
         if page > 1 and start >= len(order):
@@ -182,7 +190,8 @@ def serve(search, port):
                     self.send_error(400)
                     return
                 request = json.loads(self.rfile.read(length))
-                result = search.search(request["edition"], request["source"], request["query"], request.get("page", 1))
+                result = search.search(request["edition"], request["source"], request["query"],
+                                       request.get("page", 1), request.get("book"))
                 body = json.dumps(result, separators=(",", ":")).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")

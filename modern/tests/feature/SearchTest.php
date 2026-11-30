@@ -175,9 +175,9 @@ final class SearchTest extends CIUnitTestCase
         }
         $engine = new SearchEngine($db);
         $expected = [
-            ['name' => 'Genèse', 'count' => $genesisCount],
-            ['name' => 'Psaumes', 'count' => 1],
-            ['name' => 'Jude', 'count' => 1],
+            ['identifier' => 'genese', 'name' => 'Genèse', 'count' => $genesisCount],
+            ['identifier' => 'psaumes', 'name' => 'Psaumes', 'count' => 1],
+            ['identifier' => 'jude', 'name' => 'Jude', 'count' => 1],
         ];
         $first = $engine->search(new SearchQuery($text, $mode, false, true, 1));
         $this->assertSame($expected, $first['bookCounts']);
@@ -188,7 +188,12 @@ final class SearchTest extends CIUnitTestCase
             $this->assertCount(3, $second['results']);
         }
         $revised = $engine->search(new SearchQuery($text, $mode, false, true, 1), null, 'darby-revisee');
-        $this->assertSame([['name' => 'Genèse', 'count' => $genesisCount]], $revised['bookCounts']);
+        $this->assertSame([['identifier' => 'genese', 'name' => 'Genèse', 'count' => $genesisCount]], $revised['bookCounts']);
+        $filtered = $engine->search(new SearchQuery($text, $mode, false, true, 1, 'psaumes'));
+        $this->assertSame(1, $filtered['count']);
+        $this->assertSame($expected, $filtered['bookCounts']);
+        $this->assertSame('psaumes', $filtered['results'][0]['book_identifier']);
+        $this->assertSame(0, $engine->search(new SearchQuery($text, $mode, false, true, 1, 'psaumes'), null, 'darby-revisee')['count']);
         $page = $first['count'] > $first['perPage'] ? 2 : 1;
         $response = $this->get('/bible/search?' . http_build_query([
             'query' => $text, 'mode' => $mode, 'as' => 'on', 'page' => $page,
@@ -196,8 +201,13 @@ final class SearchTest extends CIUnitTestCase
         $response->assertStatus(200);
         $response->assertSee('Histogramme des résultats par livre', 'summary');
         $html = $response->response()->getBody();
-        $this->assertStringContainsString('<th scope="row">Psaumes</th>', $html);
-        $this->assertStringContainsString('<th scope="row">Jude</th>', $html);
+        $histogramUrl = site_url('bible/search') . '?' . http_build_query([
+            'query' => $text, 'mode' => $mode, 'cs' => '', 'as' => 'on', 'page' => 1,
+            'book' => 'psaumes', 'version' => 'darby',
+        ]);
+        $this->assertStringContainsString('href="' . esc($histogramUrl, 'attr') . '"', $html);
+        $this->assertStringContainsString('>Psaumes</a></th>', $html);
+        $this->assertStringContainsString('>Jude</a></th>', $html);
     }
 
     public function testImportedBibleTextIsSearchedAndDisplayTextIsEscaped(): void
@@ -439,6 +449,62 @@ final class SearchTest extends CIUnitTestCase
         $this->get('/songs/search/hymnes-et-cantiques?query=0')->assertStatus(422);
     }
 
+    public function testBibleReferencesOpenExistingPassagesInSelectedEdition(): void
+    {
+        foreach (['Genèse 1:2', 'Gn 1.2', 'GEN. 1,2', "Gene\u{0300}se 1:2"] as $reference) {
+            $this->get('/bible/search?' . http_build_query([
+                'query' => $reference, 'version' => 'darby-revisee', 'book' => 'jude',
+            ]))->assertRedirectTo(site_url('bible/read/genese/1/2') . '?version=darby-revisee');
+        }
+        $this->get('/bible/search?query=Ps+1')->assertRedirectTo(site_url('bible/read/psaumes/1'));
+        foreach (['Gn 0', 'Gn 4', 'Gn 1:3', 'Gn 1:0', 'Gn 1:256', 'Gn 999999999999999999'] as $reference) {
+            $this->get('/bible/search?' . http_build_query(['query' => $reference]))->assertStatus(422);
+        }
+    }
+
+    public function testBookFilterPreservesEditionOptionsPaginationAndSemanticExtension(): void
+    {
+        $response = $this->get('/bible/search?' . http_build_query([
+            'query' => 'paginationfictive', 'book' => 'genese', 'version' => 'darby-revisee',
+            'as' => 'on', 'cs' => 'on', 'page' => 2,
+        ]));
+        $response->assertStatus(200);
+        $response->assertSee('Page 2 sur 2');
+        $response->assertSee('Recherche limitée au livre');
+        $html = $response->response()->getBody();
+        $this->assertStringContainsString('<option value="genese" selected>', $html);
+        $extension = site_url('bible/search') . '?' . http_build_query([
+            'query' => 'paginationfictive', 'mode' => 'semantic', 'version' => 'darby-revisee', 'book' => 'genese',
+        ]);
+        $this->assertStringContainsString('href="' . esc($extension, 'attr') . '"', $html);
+        $previous = site_url('bible/search') . '?' . http_build_query([
+            'query' => 'paginationfictive', 'mode' => 'and', 'cs' => 'on', 'as' => 'on',
+            'page' => 1, 'book' => 'genese', 'version' => 'darby-revisee',
+        ]);
+        $this->assertStringContainsString('href="' . esc($previous, 'attr') . '"', $html);
+        $this->get('/songs/search/hymnes-et-cantiques?query=mot&book=genese')->assertStatus(422);
+    }
+
+    public function testSemanticBookFilterRejectsOutOfScopeReferencesAndKeepsContinuation(): void
+    {
+        $query = new SearchQuery('thème', 'semantic', false, false, 1, 'genese');
+        $engine = new SemanticSearch(Database::connect('tests'),
+            static fn (): string => '{"references":[[1,2,1]],"scores":[0.9],"has_more":true,"start":0}');
+        $result = $engine->search($query, 'darby-revisee', str_repeat('0', 64));
+        $html = view('search/index', [
+            'book' => null, 'query' => $query, 'result' => $result, 'error' => null,
+            'edition' => 'darby-revisee', 'editions' => [], 'path' => 'bible/search',
+            'editionInfo' => Database::connect('tests')->table('bible_editions')->where('edition_id', 'darby-revisee')->get()->getRowArray(),
+        ]);
+        $this->assertStringContainsString(esc(site_url('bible/search') . '?' . http_build_query(
+            $query->parameters(2) + ['version' => 'darby-revisee']), 'attr'), $html);
+        $this->assertStringContainsString(esc(site_url('bible/context/genese/2/1') . '?version=darby-revisee', 'attr'), $html);
+        $outside = new SemanticSearch(Database::connect('tests'),
+            static fn (): string => '{"references":[[19,1,1]],"scores":[0.9],"has_more":false,"start":0}');
+        $this->expectException(SemanticSearchException::class);
+        $outside->search($query, 'darby', str_repeat('0', 64));
+    }
+
     public function testUnknownCollectionIsNotFound(): void
     {
         $this->expectException(PageNotFoundException::class);
@@ -450,6 +516,7 @@ final class SearchTest extends CIUnitTestCase
     {
         return array_map(static fn (string $query): array => [$query], [
             'query[]=x', 'mode[]=and', 'page[]=1', 'cs[]=on', 'as=bad', 'more[]=on', 'more=bad',
+            'book[]=genese', 'query=mot&book=inconnu', 'query=mot&book=../genese',
             'query=x&mode=bad', 'query=x&page=0', 'query=x&page=-1', 'query=x&page=1000001',
             'query=x&page=1.5', 'query=x&page=99999999999999999',
             'query=...&mode=and', 'query=chanter+nuit&mode=verb', 'query=inconnu&mode=verb',
