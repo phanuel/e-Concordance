@@ -5,25 +5,24 @@ namespace App\Libraries;
 use CodeIgniter\Database\BaseConnection;
 use Closure;
 use Config\Database;
-use InvalidArgumentException;
 use JsonException;
 
 final class SemanticSearch
 {
     private BaseConnection $db;
 
-    /** @param (Closure(string, string, string): string)|null $transport */
+    /** @param (Closure(string, string, string, int): string)|null $transport */
     public function __construct(?BaseConnection $db = null, private ?Closure $transport = null)
     {
         $this->db = $db ?? Database::connect();
     }
 
-    /** @return array{results: list<array<string, mixed>>, count: int, perPage: int} */
+    /** @return array{results: list<array<string, mixed>>, count: int, hasMore: bool, start: int} */
     public function search(SearchQuery $query, string $edition, string $source): array
     {
         $body = $this->transport === null
-            ? $this->request($query->text, $edition, $source)
-            : ($this->transport)($query->text, $edition, $source);
+            ? $this->request($query->text, $edition, $source, $query->page)
+            : ($this->transport)($query->text, $edition, $source, $query->page);
         if (strlen($body) > 16384) {
             throw new SemanticSearchException('Semantic service response is too large.');
         }
@@ -33,8 +32,29 @@ final class SemanticSearch
             throw new SemanticSearchException('Invalid semantic service response.', 0, $exception);
         }
         $references = is_array($data) ? ($data['references'] ?? null) : null;
-        if (! is_array($references) || ! array_is_list($references) || count($references) > 100) {
+        $scores = is_array($data) ? ($data['scores'] ?? null) : null;
+        if (! is_array($references) || ! array_is_list($references) || count($references) > ($query->page === 1 ? 10 : 5)) {
             throw new SemanticSearchException('Invalid semantic result list.');
+        }
+        if (! is_array($scores) || ! array_is_list($scores) || count($scores) !== count($references)) {
+            throw new SemanticSearchException('Invalid semantic scores.');
+        }
+        $hasMore = $data['has_more'] ?? null;
+        $start = $data['start'] ?? null;
+        if (! is_bool($hasMore) || ! is_int($start) || $start < 0
+            || ($query->page === 1 && $start !== 0)
+            || ($query->page > 1 && ($references === []
+                || ($hasMore && count($references) !== 5)
+                || $start < ($query->page - 2) * 5 || $start > 10 + ($query->page - 2) * 5))) {
+            throw new SemanticSearchException('Invalid semantic continuation.');
+        }
+        $previous = 1.0;
+        foreach ($scores as $score) {
+            if ((! is_int($score) && ! is_float($score)) || ! is_finite((float) $score)
+                || $score < -1 || $score > $previous) {
+                throw new SemanticSearchException('Invalid or unordered semantic score.');
+            }
+            $previous = $score;
         }
         $unique = [];
         foreach ($references as $reference) {
@@ -49,13 +69,9 @@ final class SemanticSearch
             $unique[$key] = true;
         }
         $count = count($references);
-        $perPage = 25;
-        if ($query->page > max(1, (int) ceil($count / $perPage))) {
-            throw new InvalidArgumentException('Cette page de résultats n’existe pas.');
-        }
-        $page = array_slice($references, ($query->page - 1) * $perPage, $perPage);
+        $page = $references;
         if ($page === []) {
-            return ['results' => [], 'count' => $count, 'perPage' => $perPage];
+            return ['results' => [], 'count' => $count, 'hasMore' => $hasMore, 'start' => $start];
         }
         $conditions = [];
         $params = [$edition];
@@ -83,16 +99,16 @@ final class SemanticSearch
             $results[] = $byReference[$key];
         }
 
-        return ['results' => $results, 'count' => $count, 'perPage' => $perPage];
+        return ['results' => $results, 'count' => $count, 'hasMore' => $hasMore, 'start' => $start];
     }
 
-    private function request(string $text, string $edition, string $source): string
+    private function request(string $text, string $edition, string $source, int $page): string
     {
         $url = env('semantic.url', 'http://127.0.0.1:8765/search');
         if (! is_string($url) || ! preg_match('~^http://127\.0\.0\.1:[0-9]{1,5}/search$~D', $url)) {
             throw new SemanticSearchException('Invalid semantic service URL.');
         }
-        $payload = json_encode(['query' => $text, 'edition' => $edition, 'source' => $source], JSON_THROW_ON_ERROR);
+        $payload = json_encode(['query' => $text, 'edition' => $edition, 'source' => $source, 'page' => $page], JSON_THROW_ON_ERROR);
         $handle = curl_init($url);
         if ($handle === false) {
             throw new SemanticSearchException('Unable to initialize semantic service request.');

@@ -30,12 +30,12 @@ final class SearchQuery
     /** @param array<string, mixed> $params */
     public static function fromArray(array $params): self
     {
-        foreach (['query', 'mode', 'cs', 'as', 'page'] as $key) {
+        foreach (['query', 'mode', 'cs', 'as', 'page', 'more'] as $key) {
             if (isset($params[$key]) && ! is_string($params[$key])) {
                 throw new InvalidArgumentException('Les paramètres de recherche doivent être des valeurs simples.');
             }
         }
-        foreach (['cs', 'as'] as $key) {
+        foreach (['cs', 'as', 'more'] as $key) {
             if (isset($params[$key]) && ! in_array($params[$key], ['', 'on'], true)) {
                 throw new InvalidArgumentException('Option de recherche invalide.');
             }

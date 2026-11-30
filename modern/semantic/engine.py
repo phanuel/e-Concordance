@@ -20,7 +20,10 @@ import onnxruntime as ort
 from tokenizers import Tokenizer
 
 DIMENSIONS = 384
-LIMIT = 100
+INITIAL_LIMIT = 10
+MORE_SIZE = 5
+MINIMUM_SCORE = 0.82
+MAXIMUM_SCORE_GAP = 0.015
 EDITION = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 REQUEST_PREFIX = re.compile(
@@ -109,14 +112,18 @@ class Search:
         self.index_dir = index_dir
         self.cached_key = None
         self.cached = None
+        self.ranking_key = None
+        self.ranking = None
 
-    def search(self, edition, source, query):
+    def search(self, edition, source, query, page=1):
         if not isinstance(edition, str) or not EDITION.fullmatch(edition) or len(edition) > 64:
             raise ValueError("Invalid edition")
         if not isinstance(source, str) or not SHA256.fullmatch(source):
             raise ValueError("Invalid source fingerprint")
         if not isinstance(query, str) or not query.strip() or len(query) > 500:
             raise ValueError("Invalid search text")
+        if type(page) is not int or page < 1 or page > 1000000:
+            raise ValueError("Invalid results page")
         path = self.index_dir / (edition + ".npz")
         stat = path.stat()
         key = (edition, stat.st_ino, stat.st_mtime_ns, stat.st_size)
@@ -132,12 +139,31 @@ class Search:
         references, vectors, metadata = self.cached
         if metadata != (edition, source, self.encoder.identity):
             raise ValueError("Semantic index is outdated")
-        vector = self.encoder.encode(["query: " + search_text(query)])[0].astype(np.float32)
-        scores = np.empty(len(vectors), dtype=np.float32)
-        for start in range(0, len(vectors), 4096):
-            scores[start:start + 4096] = vectors[start:start + 4096].astype(np.float32) @ vector
-        order = np.lexsort((np.arange(len(scores)), -scores))[:LIMIT]
-        return {"references": references[order].tolist()}
+        ranking_key = (key, search_text(query))
+        if ranking_key != self.ranking_key:
+            vector = self.encoder.encode(["query: " + ranking_key[1]])[0].astype(np.float32)
+            scores = np.empty(len(vectors), dtype=np.float32)
+            for start in range(0, len(vectors), 4096):
+                block = vectors[start:start + 4096].astype(np.float32)
+                norms = np.linalg.norm(block, axis=1)
+                if np.any(norms == 0):
+                    raise ValueError("Invalid zero vector in semantic index")
+                scores[start:start + 4096] = (block @ vector) / norms
+            scores = np.clip(scores, -1, 1)
+            order = np.lexsort((np.arange(len(scores)), -scores))
+            self.ranking = (order, scores)
+            self.ranking_key = ranking_key
+        order, scores = self.ranking
+        threshold = max(MINIMUM_SCORE, float(scores[order[0]]) - MAXIMUM_SCORE_GAP)
+        initial = min(INITIAL_LIMIT, int(np.count_nonzero(scores >= threshold)))
+        start = 0 if page == 1 else initial + (page - 2) * MORE_SIZE
+        stop = initial if page == 1 else start + MORE_SIZE
+        if page > 1 and start >= len(order):
+            raise ValueError("Results page does not exist")
+        selection = order[start:stop]
+        return {"references": references[selection].tolist(),
+                "scores": scores[selection].tolist(), "has_more": stop < len(order),
+                "start": start}
 
 
 def serve(search, port):
@@ -156,7 +182,7 @@ def serve(search, port):
                     self.send_error(400)
                     return
                 request = json.loads(self.rfile.read(length))
-                result = search.search(request["edition"], request["source"], request["query"])
+                result = search.search(request["edition"], request["source"], request["query"], request.get("page", 1))
                 body = json.dumps(result, separators=(",", ":")).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")

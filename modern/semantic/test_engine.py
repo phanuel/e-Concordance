@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 
@@ -41,7 +42,15 @@ class SemanticIndexTest(unittest.TestCase):
             encoder = FakeEncoder()
             build(encoder, export, path, 1)
             search = Search(encoder, path)
-            self.assertEqual([[40, 1, 2], [1, 1, 1]], search.search("darby", source, "gloire")["references"])
+            result = search.search("darby", source, "gloire")
+            self.assertEqual([[40, 1, 2]], result["references"])
+            self.assertEqual([1.0], result["scores"])
+            self.assertTrue(result["has_more"])
+            second = search.search("darby", source, "gloire", 2)
+            self.assertEqual([[1, 1, 1]], second["references"])
+            self.assertFalse(second["has_more"])
+            with self.assertRaisesRegex(ValueError, "does not exist"):
+                search.search("darby", source, "gloire", 3)
             with self.assertRaisesRegex(ValueError, "outdated"):
                 search.search("darby", "b" * 64, "gloire")
             encoder.identity = "other-model"
@@ -60,6 +69,59 @@ class SemanticIndexTest(unittest.TestCase):
             }), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 build(FakeEncoder(), export, path, 1)
+
+    def test_cosine_scores_normalize_quantized_vectors_before_ranking(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            vectors = np.zeros((2, DIMENSIONS), dtype=np.int8)
+            vectors[0, :2] = [100, 100]
+            vectors[1, 0] = 90
+            np.savez(path / "darby.npz", references=np.array([[1, 1, 1], [1, 1, 2]]),
+                     vectors=vectors, edition="darby", source="a" * 64, model="model")
+            result = Search(FakeEncoder(), path).search("darby", "a" * 64, "gloire")
+            self.assertEqual([[1, 1, 2]], result["references"])
+            self.assertAlmostEqual(1.0, result["scores"][0])
+            second = Search(FakeEncoder(), path).search("darby", "a" * 64, "gloire", 2)
+            self.assertAlmostEqual(2 ** -0.5, second["scores"][0], places=6)
+
+    def test_progressive_batches_continue_beyond_one_hundred_without_duplicates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            vectors = np.zeros((117, DIMENSIONS), dtype=np.int8)
+            vectors[:, 0] = 127
+            references = np.array([[1, 1, i + 1] for i in range(117)])
+            np.savez(path / "darby.npz", references=references,
+                     vectors=vectors, edition="darby", source="a" * 64, model="model")
+            encoder = FakeEncoder()
+            encoder.encode = Mock(wraps=encoder.encode)
+            search = Search(encoder, path)
+            first = search.search("darby", "a" * 64, "gloire")
+            self.assertEqual(10, len(first["references"]))
+            found = list(first["references"])
+            result = first
+            page = 2
+            while result["has_more"]:
+                result = search.search("darby", "a" * 64, "gloire", page)
+                self.assertLessEqual(len(result["references"]), 5)
+                self.assertEqual(len(found), result["start"])
+                found.extend(result["references"])
+                page += 1
+            self.assertEqual(references.tolist(), found)
+            self.assertEqual(1, encoder.encode.call_count)
+
+    def test_no_initial_match_can_be_expanded_and_invalid_pages_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            vectors = np.zeros((2, DIMENSIONS), dtype=np.int8)
+            vectors[:, 1] = 127
+            np.savez(path / "darby.npz", references=np.array([[1, 1, 1], [1, 1, 2]]),
+                     vectors=vectors, edition="darby", source="a" * 64, model="model")
+            search = Search(FakeEncoder(), path)
+            self.assertEqual([], search.search("darby", "a" * 64, "gloire")["references"])
+            self.assertEqual(2, len(search.search("darby", "a" * 64, "gloire", 2)["references"]))
+            for page in [0, -1, True, "2", 1000001]:
+                with self.assertRaises(ValueError):
+                    search.search("darby", "a" * 64, "gloire", page)
 
 
 if __name__ == "__main__":

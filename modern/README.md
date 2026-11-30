@@ -451,13 +451,40 @@ des fixtures identiques ; les nouveaux corpus ne sont pas supposés identiques
 ### Recherche biblique par sens
 
 Le mode « Par sens » est distinct des modes classiques et ne concerne que la
-Bible. Il classe jusqu'à 100 versets de l'édition choisie, même sans mots communs,
+Bible. Il classe les versets de l'édition choisie, même sans mots communs,
 et ne génère pas de réponse. Ce sont des suggestions, pas une garantie de
 pertinence ; vérifier leur contexte. Les notes et en-têtes sont exclus, et les
 options de casse et d'accents ne s'appliquent pas. La recherche classique ne
 dépend pas du service local. Les formulations courantes telles que « trouve-moi
 les versets qui parlent de ... » sont réduites à leur sujet avant encodage ;
 les autres questions sont transmises telles quelles au modèle.
+
+La recherche par défaut reste lexicale (« Par mots »). Après les résultats
+bibliques d'un mode classique, y compris si aucun verset n'est trouvé, le bouton
+« Étendre la recherche par sens » relance la même demande en mode sémantique
+en conservant l'édition et en repartant du premier lot. Aucun appel au modèle
+n'est effectué avant ce choix (ou la sélection explicite du mode « Par sens »).
+
+Les scores sont des similarités cosinus, normalisées après quantification
+(pas des probabilités). Par défaut, seules les suggestions dont le score est
+au moins `max(0.82, meilleur_score - 0.015)` sont affichées, dans la limite de
+dix versets pour garder une sélection initiale courte. Le bouton
+« Afficher quelques versets supplémentaires », en fin de liste, ajoute cinq
+versets à chaque clic, de proximité décroissante, jusqu'à épuisement du corpus.
+Il n'y a plus de plafond de 100 ni de total annoncé comme pertinent.
+Le paramètre `page` identifie le lot suivant ; sans JavaScript, le lien ouvre
+ce lot dans une nouvelle page. Avec JavaScript, les versets sont ajoutés à la
+liste existante et les erreurs de chargement sont signalées sans perdre la liste.
+L'ancienne option `more=on` n'élargit plus les résultats.
+Ce seuil initial a été mesuré sur cinq recherches bibliques françaises
+(Christ glorifié, séparation d'Abraham et Lot, amour de Dieu, prière, pardon)
+et deux hors sujet. Il réduit la longue traîne et masque la recherche
+d'imprimante, mais une recette peut encore rapprocher des prescriptions
+alimentaires bibliques : il ne garantit pas la pertinence ni le rejet des
+sujets hors Bible. Aucun nouvel index n'est nécessaire ; redémarrer le service
+Python lors du déploiement de cette évolution du protocole (lots progressifs).
+Le service ne renvoie que le lot demandé et garde uniquement le dernier
+classement en mémoire pour éviter de réencoder la même question à chaque clic.
 
 Le modèle quantifié [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small)
 (MIT, export ONNX de Xenova) utilise CPU et représentation à 384 dimensions. Le

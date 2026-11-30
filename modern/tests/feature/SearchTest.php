@@ -203,34 +203,73 @@ final class SearchTest extends CIUnitTestCase
         }
     }
 
+    public function testLexicalSearchIsDefaultAndOffersSemanticExtensionAfterResults(): void
+    {
+        foreach ([
+            ['query' => 'paginationfictive', 'page' => '2'],
+            ['query' => 'Révision', 'mode' => 'literal', 'cs' => 'on', 'as' => 'on'],
+            ['query' => 'chanter', 'mode' => 'verb'],
+        ] as $params) {
+            $params['version'] = 'darby-revisee';
+            $response = $this->get('/bible/search?' . http_build_query($params));
+            $response->assertStatus(200);
+            $body = $response->response()->getBody();
+            $extensionUrl = site_url('bible/search') . '?' . http_build_query([
+                'query' => $params['query'], 'mode' => 'semantic', 'version' => 'darby-revisee',
+            ]);
+            $this->assertStringContainsString('href="' . esc($extensionUrl, 'attr') . '"', $body);
+            $this->assertGreaterThan(strpos($body, '</ol>'), strpos($body, 'Étendre la recherche par sens'));
+            if (! isset($params['mode'])) {
+                $this->assertStringContainsString('<option value="and" selected>', $body);
+            }
+        }
+    }
+
+    public function testSemanticExtensionIsAvailableForEmptyLexicalResultsButNotBeforeSearchOrForSongs(): void
+    {
+        $empty = $this->get('/bible/search?query=absentfictif');
+        $empty->assertStatus(200);
+        $empty->assertSee('Étendre la recherche par sens');
+        foreach (['/bible/search', '/bible/search?query=', '/bible/search?query=x&mode=bad',
+            '/songs/search/hymnes-et-cantiques?query=école'] as $path) {
+            $this->assertStringNotContainsString('Étendre la recherche par sens',
+                $this->get($path)->response()->getBody());
+        }
+    }
+
     public function testSemanticResultsKeepRankingEditionAndPagination(): void
     {
         $references = [];
-        for ($verse = 26; $verse >= 1; $verse--) {
+        for ($verse = 20; $verse >= 1; $verse--) {
             $references[] = [1, 2, $verse];
         }
-        $transport = function (string $text, string $edition, string $source) use ($references): string {
+        $transport = function (string $text, string $edition, string $source, int $page) use ($references): string {
             $this->assertSame('christ glorifié', $text);
             $this->assertSame('darby-revisee', $edition);
             $this->assertSame(str_repeat('0', 64), $source);
-            return json_encode(['references' => $references], JSON_THROW_ON_ERROR);
+            $start = $page === 1 ? 0 : 6 + ($page - 2) * 5;
+            $selected = array_slice($references, $start, $page === 1 ? 6 : 5);
+            return json_encode(['references' => $selected, 'scores' => array_fill(0, count($selected), 0.9),
+                'start' => $start, 'has_more' => true], JSON_THROW_ON_ERROR);
         };
         $engine = new SemanticSearch(Database::connect('tests'), $transport);
         $result = $engine->search(new SearchQuery('christ glorifié', 'semantic', false, false, 1),
             'darby-revisee', str_repeat('0', 64));
-        $this->assertSame(26, $result['count']);
-        $this->assertSame(26, (int) $result['results'][0]['verse']);
+        $this->assertSame(6, $result['count']);
+        $this->assertSame(20, (int) $result['results'][0]['verse']);
         $this->assertStringStartsWith('Révision fictive', $result['results'][0]['text']);
         $second = $engine->search(new SearchQuery('christ glorifié', 'semantic', false, false, 2),
             'darby-revisee', str_repeat('0', 64));
-        $this->assertCount(1, $second['results']);
-        $this->assertSame(1, (int) $second['results'][0]['verse']);
+        $this->assertCount(5, $second['results']);
+        $this->assertSame(14, (int) $second['results'][0]['verse']);
+        $this->assertSame(6, $second['start']);
+        $this->assertTrue($second['hasMore']);
     }
 
     public function testSemanticResultsRejectDuplicateReferences(): void
     {
         $engine = new SemanticSearch(Database::connect('tests'),
-            static fn (): string => '{"references":[[1,2,1],[1,2,1]]}');
+            static fn (): string => '{"references":[[1,2,1],[1,2,1]],"scores":[0.9,0.9],"has_more":true,"start":0}');
         $this->expectException(SemanticSearchException::class);
         $engine->search(new SearchQuery('thème', 'semantic', false, false, 1), 'darby', str_repeat('0', 64));
     }
@@ -238,7 +277,57 @@ final class SearchTest extends CIUnitTestCase
     public function testSemanticResultsRejectReferencesMissingFromEdition(): void
     {
         $engine = new SemanticSearch(Database::connect('tests'),
-            static fn (): string => '{"references":[[66,999,1]]}');
+            static fn (): string => '{"references":[[66,999,1]],"scores":[0.9],"has_more":true,"start":0}');
+        $this->expectException(SemanticSearchException::class);
+        $engine->search(new SearchQuery('thème', 'semantic', false, false, 1), 'darby', str_repeat('0', 64));
+    }
+
+    public function testSemanticViewOffersOnlyProgressiveContinuationAfterResults(): void
+    {
+        $engine = new SemanticSearch(Database::connect('tests'),
+            static fn (): string => '{"references":[[1,2,3],[1,2,2]],"scores":[0.9,0.89],"has_more":true,"start":0}');
+        $filtered = $engine->search(new SearchQuery('thème', 'semantic', false, false, 1),
+            'darby', str_repeat('0', 64));
+        $this->assertSame(2, $filtered['count']);
+        $this->assertSame([3, 2], array_map('intval', array_column($filtered['results'], 'verse')));
+        $html = view('search/index', [
+            'book' => null, 'query' => new SearchQuery('thème', 'semantic', false, false, 1),
+            'result' => $filtered, 'error' => null, 'edition' => 'darby',
+            'editions' => [], 'editionInfo' => Database::connect('tests')->table('bible_editions')
+                ->where('edition_id', 'darby')->get()->getRowArray(), 'path' => 'bible/search',
+        ]);
+        $this->assertStringContainsString('Afficher quelques versets supplémentaires', $html);
+        $this->assertStringNotContainsString('Étendre la recherche par sens', $html);
+        $this->assertStringNotContainsString('name="more"', $html);
+        $this->assertStringNotContainsString('100', $html);
+        $this->assertGreaterThan(strpos($html, '</ol>'), strpos($html, 'data-semantic-more'));
+        $moreUrl = site_url('bible/search') . '?' . http_build_query([
+            'query' => 'thème', 'mode' => 'semantic', 'cs' => '', 'as' => '',
+            'page' => 2, 'version' => 'darby',
+        ]);
+        $this->assertStringContainsString(esc($moreUrl, 'attr'), $html);
+    }
+
+    public function testSemanticEmptySelectionStillOffersContinuation(): void
+    {
+        $engine = new SemanticSearch(Database::connect('tests'),
+            static fn (): string => '{"references":[],"scores":[],"has_more":true,"start":0}');
+        $filtered = $engine->search(new SearchQuery('thème', 'semantic', false, false, 1),
+            'darby', str_repeat('0', 64));
+        $this->assertSame([], $filtered['results']);
+        $this->assertSame(0, $filtered['count']);
+        $this->assertTrue($filtered['hasMore']);
+        $finished = new SemanticSearch(Database::connect('tests'),
+            static fn (): string => '{"references":[[1,2,1]],"scores":[0.8],"has_more":false,"start":10}');
+        $last = $finished->search(new SearchQuery('thème', 'semantic', false, false, 3),
+            'darby', str_repeat('0', 64));
+        $this->assertFalse($last['hasMore']);
+    }
+
+    public function testSemanticScoresMustBeNumericAndDescending(): void
+    {
+        $engine = new SemanticSearch(Database::connect('tests'),
+            static fn (): string => '{"references":[[1,2,1],[1,2,2]],"scores":[0.8,0.9],"has_more":true,"start":0}');
         $this->expectException(SemanticSearchException::class);
         $engine->search(new SearchQuery('thème', 'semantic', false, false, 1), 'darby', str_repeat('0', 64));
     }
@@ -290,7 +379,7 @@ final class SearchTest extends CIUnitTestCase
     public static function invalidRequests(): array
     {
         return array_map(static fn (string $query): array => [$query], [
-            'query[]=x', 'mode[]=and', 'page[]=1', 'cs[]=on', 'as=bad',
+            'query[]=x', 'mode[]=and', 'page[]=1', 'cs[]=on', 'as=bad', 'more[]=on', 'more=bad',
             'query=x&mode=bad', 'query=x&page=0', 'query=x&page=-1', 'query=x&page=1000001',
             'query=x&page=1.5', 'query=x&page=99999999999999999',
             'query=...&mode=and', 'query=chanter+nuit&mode=verb', 'query=inconnu&mode=verb',

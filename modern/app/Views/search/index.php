@@ -41,9 +41,11 @@ $this->setData(['title' => $title]);
     <p role="alert"><?= esc($error) ?></p>
 <?php endif ?>
 <?php if ($result !== null): ?>
-    <h2><?= $result['count'] ?> <?= $query->mode === 'semantic' ? 'suggestion(s) les plus proches' : 'résultat(s)' ?> pour <?= esc($query->text) ?></h2>
+    <div <?= $query->mode === 'semantic' ? 'data-semantic-results' : '' ?>>
+    <h2><?= $query->mode === 'semantic' ? 'Versets proposés' : $result['count'] . ' résultat(s)' ?> pour <?= esc($query->text) ?></h2>
     <?php if ($query->mode === 'semantic'): ?>
-        <p>Résultats classés par proximité de sens, à vérifier dans leur contexte. Les options de casse et d’accents ne s’appliquent pas.</p>
+        <p>Les premières suggestions privilégient la proximité de sens. Ce score ne garantit pas la pertinence :
+            vérifiez le contexte. Les options de casse et d’accents ne s’appliquent pas.</p>
     <?php endif ?>
     <?php if ($query->mode === 'verb'): ?>
         <p>Les homographes peuvent produire des résultats inattendus.
@@ -51,9 +53,12 @@ $this->setData(['title' => $title]);
         <p>Formes recherchées : <?= esc(implode(', ', $result['forms'])) ?></p>
     <?php endif ?>
     <?php if ($result['count'] === 0): ?>
-        <p>Aucun résultat avec ces options.</p>
-    <?php else: ?>
-        <ol>
+        <p <?= $query->mode === 'semantic' ? 'data-semantic-empty' : '' ?>><?= $query->mode === 'semantic'
+            ? 'Aucun verset ne dépasse le seuil de proximité. Vous pouvez élargir la recherche ci-dessous.'
+            : 'Aucun résultat avec ces options.' ?></p>
+    <?php endif ?>
+    <?php if ($result['count'] > 0 || $query->mode === 'semantic'): ?>
+        <ol <?= $query->mode === 'semantic' ? 'data-semantic-list start="' . ($result['start'] + 1) . '"' : '' ?>>
             <?php foreach ($result['results'] as $row): ?>
                 <?php
                 $url = $book === null
@@ -74,6 +79,7 @@ $this->setData(['title' => $title]);
                 </li>
             <?php endforeach ?>
         </ol>
+        <?php if ($query->mode !== 'semantic'): ?>
         <?php $pages = (int) ceil($result['count'] / $result['perPage']); ?>
         <?= view('layouts/pager', [
             'pagerLabel' => 'Pages de résultats',
@@ -81,7 +87,24 @@ $this->setData(['title' => $title]);
             'previousUrl' => $query->page > 1 ? site_url($path) . '?' . http_build_query($query->parameters($query->page - 1) + ($book === null ? ['version' => $edition] : [])) : null,
             'nextUrl' => $query->page < $pages ? site_url($path) . '?' . http_build_query($query->parameters($query->page + 1) + ($book === null ? ['version' => $edition] : [])) : null,
         ]) ?>
+        <?php endif ?>
     <?php endif ?>
+    <?php if ($query->mode === 'semantic'): ?>
+        <p data-semantic-status role="status" aria-live="polite"></p>
+        <p data-semantic-error role="alert" hidden></p>
+        <?php if ($result['hasMore']): ?>
+            <a class="nav-button" data-semantic-more href="<?= esc(site_url($path) . '?' . http_build_query(
+                $query->parameters($query->page + 1) + ['version' => $edition]), 'attr') ?>">Afficher quelques versets supplémentaires</a>
+        <?php endif ?>
+        <script src="<?= esc(base_url('js/semantic-search.js'), 'attr') ?>" defer></script>
+    <?php elseif ($book === null): ?>
+        <p>
+            <a class="nav-button" href="<?= esc(site_url($path) . '?' . http_build_query([
+                'query' => $query->text, 'mode' => 'semantic', 'version' => $edition,
+            ]), 'attr') ?>">Étendre la recherche par sens</a>
+        </p>
+    <?php endif ?>
+    </div>
 <?php endif ?>
 <section>
     <h2>Modes de recherche</h2>
@@ -91,8 +114,9 @@ $this->setData(['title' => $title]);
         regex sont traités comme du texte, pas comme des jokers.</p>
     <p>Verbe : saisir un seul infinitif avec ses accents. Les flexions proviennent du dictionnaire existant.</p>
     <?php if ($book === null): ?>
-        <p>Par sens : décrivez un thème ou posez une question en français. Jusqu’à 100 versets de l’édition choisie
-            sont proposés par proximité, sans garantie de pertinence. Les en-têtes et les notes ne sont pas recherchés.</p>
+        <p>Par sens : décrivez un thème ou posez une question en français. Une courte sélection de l’édition choisie
+            est proposée d’abord. Le bouton en fin de résultats ajoute cinq versets à chaque clic, par proximité
+            décroissante. Les en-têtes et les notes ne sont pas recherchés.</p>
     <?php endif ?>
     <p>La combinaison casse sensible et accents insensibles reste indisponible en mode chaîne de caractères.</p>
     <?php if ($book !== null): ?>
