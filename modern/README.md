@@ -433,6 +433,30 @@ correspondances textuelles garanties. Les en-têtes de résultats sont identifi�
 par ces libellés, une explication et des couleurs distinctes (bleu / violet),
 sans dépendre de la couleur seule.
 
+#### Autocomplétion biblique
+
+Le champ de recherche biblique suggère au plus huit mots de l'édition choisie,
+dès deux lettres du mot en cours. Les mots les plus fréquents sont proposés
+en premier ; la casse et les accents suivent les options du formulaire.
+Le choix remplace uniquement le mot au curseur, sans lancer la recherche.
+Utiliser les flèches puis Entrée, ou cliquer ; Échap ferme les suggestions.
+Les cantiques ne sont pas concernés et la recherche reste utilisable sans JavaScript.
+
+Après chaque import ou mise à jour biblique, générer les vocabulaires :
+
+```sh
+php spark bible:vocabulary darby
+php spark bible:vocabulary darby-revisee
+```
+
+Cette commande lit les versets numérotés une seule fois et publie atomiquement
+un fichier JSON par édition dans `public/bible-vocabulary/` (généré, ignoré par Git).
+Inclure ces fichiers dans le déploiement, avec accès HTTP en lecture.
+Le navigateur charge le vocabulaire à la première saisie utile, le conserve
+pour la page et filtre localement : aucun SQL ni appel IA par frappe.
+L'empreinte de la source versionne l'URL et permet de refuser un vocabulaire
+périmé. Un échec est signalé sans empêcher la recherche manuelle.
+
 Les options de casse et d'accents sont indépendantes en mode mots. La combinaison
 casse sensible / accents insensibles du mode chaîne reste rejetée explicitement,
 comme dans l'ancienne application. Les comparaisons utilisent MariaDB avec du

@@ -226,6 +226,15 @@ final class SearchTest extends CIUnitTestCase
             $result->assertHeader('X-Robots-Tag', 'noindex, nofollow');
             $result->assertSee('Modes de recherche', 'h2');
             $this->assertStringNotContainsString('search-histogram', $result->response()->getBody());
+            if (str_starts_with($path, '/bible/')) {
+                $result->assertSeeElement('input#search-query');
+                $result->assertSeeElement('ul#search-suggestions');
+                $this->assertStringContainsString('data-autocomplete-sources=', $result->response()->getBody());
+                $this->assertStringContainsString('search-autocomplete.js', $result->response()->getBody());
+            } else {
+                $this->assertStringNotContainsString('data-autocomplete-root', $result->response()->getBody());
+                $this->assertStringNotContainsString('search-autocomplete.js', $result->response()->getBody());
+            }
         }
         $empty = $this->get('/bible/search?query=absentfictif');
         $empty->assertSee('Aucun résultat avec ces options.');

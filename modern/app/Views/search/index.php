@@ -17,9 +17,18 @@ $this->setData(['title' => $title]);
     <?php if ($book === null): ?>
         <?= view('bible/edition-select', compact('edition', 'editions')) ?>
     <?php endif ?>
-    <label>Texte à rechercher
-        <input name="query" type="text" maxlength="500" value="<?= esc($query?->text ?? '', 'attr') ?>">
-    </label>
+    <div class="search-query">
+        <label for="search-query">Texte à rechercher</label>
+        <input id="search-query" name="query" type="text" maxlength="500" value="<?= esc($query?->text ?? '', 'attr') ?>"
+            <?php if ($book === null): ?>
+                data-autocomplete-root="<?= esc(base_url('bible-vocabulary/'), 'attr') ?>"
+                data-autocomplete-sources="<?= esc(json_encode(array_column($editions, 'source_sha256', 'edition_id'), JSON_THROW_ON_ERROR), 'attr') ?>"
+            <?php endif ?>>
+        <?php if ($book === null): ?>
+            <ul id="search-suggestions" class="search-suggestions" role="listbox" aria-label="Mots suggérés" hidden></ul>
+            <p id="search-suggestions-status" class="search-suggestions-status visually-hidden" role="status" aria-live="polite"></p>
+        <?php endif ?>
+    </div>
     <label>Mode de recherche
         <select name="mode">
             <optgroup label="Recherche textuelle">
@@ -38,6 +47,9 @@ $this->setData(['title' => $title]);
     <label><input type="checkbox" name="as" value="on" <?= $query?->accentsSensitive ? 'checked' : '' ?>> Sensible aux accents</label>
     <button type="submit">Rechercher</button>
 </form>
+<?php if ($book === null): ?>
+    <script src="<?= esc(base_url('js/search-autocomplete.js'), 'attr') ?>" defer></script>
+<?php endif ?>
 <?php if ($error !== null): ?>
     <p role="alert"><?= esc($error) ?></p>
 <?php endif ?>
@@ -149,6 +161,8 @@ $this->setData(['title' => $title]);
     <p>Verbe : saisir un seul infinitif avec ses accents. Les flexions proviennent du dictionnaire existant.</p>
     <p>La combinaison casse sensible et accents insensibles reste indisponible en mode chaîne de caractères.</p>
     <?php if ($book === null): ?>
+        <p>Dans le champ de recherche, des mots sont suggérés dès deux lettres.
+            Utilisez les flèches puis Entrée, ou cliquez sur un mot. Échap ferme les suggestions.</p>
         <h3>Recherche par sens : explorer une idée</h3>
         <p>Décrivez un thème ou posez une question en français. Une courte sélection de l’édition choisie
             est proposée d’abord. Le bouton en fin de résultats ajoute cinq versets à chaque clic, par proximité

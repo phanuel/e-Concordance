@@ -64,6 +64,7 @@ Vagrantfile
 /writable/song-backups/
 /writable/song-imports/
 /writable/semantic/
+/public/bible-vocabulary/
 /semantic/.venv/
 /semantic/__pycache__/
 
