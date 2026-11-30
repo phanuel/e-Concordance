@@ -411,6 +411,15 @@ et, pour les imports nouveaux, une entrée distincte de métadonnées par cantiq
 « référence uniquement » et liés à la fiche, sans fausse strophe.
 Le corpus est isolé par édition. Les références protégées n'indexent aucune parole.
 
+Les recherches bibliques lexicales affichent un histogramme horizontal par livre,
+dans l'ordre biblique, avec les nombres lisibles sans JavaScript. Le comptage
+porte sur tous les résultats de l'édition choisie, pas uniquement la page courante,
+et respecte le mode et les sensibilités sélectionnés. Il compte les résultats
+(en-têtes inclus), pas les occurrences d'un mot. Les livres sans résultat sont
+omis ; aucun histogramme n'est affiché pour une recherche vide, sans résultat,
+par sens ou dans les cantiques. Le regroupement SQL remplace le comptage global :
+pas de balayage supplémentaire des textes pour produire le graphique.
+
 - Par mots : mots entiers, ordre indifférent, ponctuation courante ignorée.
 - Chaîne de caractères : portion contiguë de texte.
 - Verbe : un infinitif accentué, puis ses flexions via `verbs_flections_v`.

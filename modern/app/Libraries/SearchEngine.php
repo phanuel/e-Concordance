@@ -18,7 +18,7 @@ final class SearchEngine
         $this->db = $db ?? Database::connect();
     }
 
-    /** @return array{results: list<array<string, mixed>>, count: int, perPage: int, pattern: string, forms: list<string>} */
+    /** @return array{results: list<array<string, mixed>>, count: int, perPage: int, pattern: string, forms: list<string>, bookCounts: list<array{name: string, count: int}>} */
     public function search(SearchQuery $query, ?string $bookName = null, ?string $edition = null): array
     {
         if ($query->mode === 'semantic') {
@@ -66,7 +66,8 @@ final class SearchEngine
         }
 
         $table = $bookName === null
-            ? '(SELECT v.*, b.global_book_id, b.identifier AS book_identifier, b.abbreviation AS book_abbreviation
+            ? '(SELECT v.*, b.global_book_id, b.identifier AS book_identifier, b.abbreviation AS book_abbreviation,
+                    b.name AS book_name
                 FROM bible_edition_verses v JOIN bible_edition_books b
                 ON b.edition_id = v.edition_id AND b.bible_book_id = v.bible_book_id) AS corpus'
             : "(SELECT v.hymn_book_name, v.song_number, v.verse, v.text, v.language_abbreviation, 0 AS metadata_only
@@ -105,8 +106,21 @@ final class SearchEngine
             $where .= ' AND edition_id = ?';
             $params[] = $edition ?? config(BibleEditions::class)->defaultEdition;
         }
-        $count = (int) $this->db->query('SELECT COUNT(*) AS count FROM ' . $table . ' WHERE ' . $where, $params)
-            ->getRowArray()['count'];
+        $bookCounts = [];
+        if ($bookName === null) {
+            $groups = $this->db->query(
+                'SELECT book_name, COUNT(*) AS count FROM ' . $table . ' WHERE ' . $where
+                . ' GROUP BY global_book_id, bible_book_id, book_name ORDER BY global_book_id, bible_book_id',
+                $params,
+            )->getResultArray();
+            foreach ($groups as $group) {
+                $bookCounts[] = ['name' => $group['book_name'], 'count' => (int) $group['count']];
+            }
+            $count = array_sum(array_column($bookCounts, 'count'));
+        } else {
+            $count = (int) $this->db->query('SELECT COUNT(*) AS count FROM ' . $table . ' WHERE ' . $where, $params)
+                ->getRowArray()['count'];
+        }
         $perPage = $bookName === null ? 25 : 10;
         if ($query->page > max(1, (int) ceil($count / $perPage))) {
             throw new InvalidArgumentException('Cette page de résultats n’existe pas.');
@@ -125,6 +139,7 @@ final class SearchEngine
         return [
             'results' => $results, 'count' => $count, 'perPage' => $perPage,
             'pattern' => '~' . $pattern . '~u' . ($query->caseSensitive ? '' : 'i'), 'forms' => $forms,
+            'bookCounts' => $bookCounts,
         ];
     }
 

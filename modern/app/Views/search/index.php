@@ -52,6 +52,30 @@ $this->setData(['title' => $title]);
             Les formes conjuguées gardent leurs accents.</p>
         <p>Formes recherchées : <?= esc(implode(', ', $result['forms'])) ?></p>
     <?php endif ?>
+    <?php if ($book === null && $query->mode !== 'semantic' && $result['bookCounts'] !== []): ?>
+        <?php $maximumBookCount = max(array_column($result['bookCounts'], 'count')); ?>
+        <details class="search-histogram" open>
+            <summary>Histogramme des résultats par livre</summary>
+            <p>Tous les résultats de l’édition choisie, toutes pages confondues.
+                Seuls les livres ayant des résultats sont affichés, dans l’ordre biblique.</p>
+            <table>
+                <caption class="visually-hidden">Nombre de résultats par livre de la Bible</caption>
+                <thead>
+                    <tr><th scope="col">Livre</th><th scope="col">Répartition</th><th scope="col">Résultats</th></tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($result['bookCounts'] as $bookCount): ?>
+                        <tr>
+                            <th scope="row"><?= esc($bookCount['name']) ?></th>
+                            <td><span class="search-histogram-bar" aria-hidden="true"
+                                style="width: <?= round(100 * $bookCount['count'] / $maximumBookCount, 2) ?>%"></span></td>
+                            <td><?= $bookCount['count'] ?></td>
+                        </tr>
+                    <?php endforeach ?>
+                </tbody>
+            </table>
+        </details>
+    <?php endif ?>
     <?php if ($result['count'] === 0): ?>
         <p <?= $query->mode === 'semantic' ? 'data-semantic-empty' : '' ?>><?= $query->mode === 'semantic'
             ? 'Aucun verset ne dépasse le seuil de proximité. Vous pouvez élargir la recherche ci-dessous.'

@@ -45,6 +45,7 @@ final class SearchTest extends CIUnitTestCase
         $result = $engine->search(new SearchQuery('école', $mode, $cs, $as, 1));
         $this->assertSame($expected, array_map(static fn (array $row): int => (int) $row['bible_verse_id'], $result['results']));
         $this->assertSame(count($expected), $result['count']);
+        $this->assertSame(count($expected), array_sum(array_column($result['bookCounts'], 'count')));
         $songs = $engine->search(new SearchQuery('école', $mode, $cs, $as, 1), 'Recueil fictif');
         $this->assertSame(count($expected), $songs['count']);
     }
@@ -152,6 +153,53 @@ final class SearchTest extends CIUnitTestCase
         $this->assertSame(1, $engine->search(new SearchQuery('paginationfictive', 'and', false, false, 1), 'Enfants fictif')['count']);
     }
 
+    /** @return list<array{string, string, int}> */
+    public static function histogramCases(): array
+    {
+        return [
+            ['paginationfictive', 'and', 26],
+            ['paginationfictive', 'literal', 26],
+            ['chanter', 'verb', 4],
+        ];
+    }
+
+    #[DataProvider('histogramCases')]
+    public function testHistogramCountsAllPagesByBookInBiblicalOrderAndSelectedEdition(
+        string $text, string $mode, int $genesisCount,
+    ): void {
+        $db = Database::connect('tests');
+        foreach ([19 => 'paginationfictive chante', 65 => 'paginationfictive chanté'] as $book => $verseText) {
+            $db->table('bible_edition_verses')->where('edition_id', 'darby')
+                ->where('bible_book_id', $book)->where('chapter', 1)->where('verse', 1)
+                ->update(['text' => $verseText]);
+        }
+        $engine = new SearchEngine($db);
+        $expected = [
+            ['name' => 'Genèse', 'count' => $genesisCount],
+            ['name' => 'Psaumes', 'count' => 1],
+            ['name' => 'Jude', 'count' => 1],
+        ];
+        $first = $engine->search(new SearchQuery($text, $mode, false, true, 1));
+        $this->assertSame($expected, $first['bookCounts']);
+        $this->assertSame($first['count'], array_sum(array_column($first['bookCounts'], 'count')));
+        if ($first['count'] > $first['perPage']) {
+            $second = $engine->search(new SearchQuery($text, $mode, false, true, 2));
+            $this->assertSame($expected, $second['bookCounts']);
+            $this->assertCount(3, $second['results']);
+        }
+        $revised = $engine->search(new SearchQuery($text, $mode, false, true, 1), null, 'darby-revisee');
+        $this->assertSame([['name' => 'Genèse', 'count' => $genesisCount]], $revised['bookCounts']);
+        $page = $first['count'] > $first['perPage'] ? 2 : 1;
+        $response = $this->get('/bible/search?' . http_build_query([
+            'query' => $text, 'mode' => $mode, 'as' => 'on', 'page' => $page,
+        ]));
+        $response->assertStatus(200);
+        $response->assertSee('Histogramme des résultats par livre', 'summary');
+        $html = $response->response()->getBody();
+        $this->assertStringContainsString('<th scope="row">Psaumes</th>', $html);
+        $this->assertStringContainsString('<th scope="row">Jude</th>', $html);
+    }
+
     public function testImportedBibleTextIsSearchedAndDisplayTextIsEscaped(): void
     {
         $engine = new SearchEngine();
@@ -177,8 +225,13 @@ final class SearchTest extends CIUnitTestCase
             $result->assertStatus(200);
             $result->assertHeader('X-Robots-Tag', 'noindex, nofollow');
             $result->assertSee('Modes de recherche', 'h2');
+            $this->assertStringNotContainsString('search-histogram', $result->response()->getBody());
         }
-        $this->get('/bible/search?query=absentfictif')->assertSee('Aucun résultat avec ces options.');
+        $empty = $this->get('/bible/search?query=absentfictif');
+        $empty->assertSee('Aucun résultat avec ces options.');
+        $this->assertStringNotContainsString('search-histogram', $empty->response()->getBody());
+        $song = $this->get('/songs/search/hymnes-et-cantiques?query=école');
+        $this->assertStringNotContainsString('search-histogram', $song->response()->getBody());
     }
 
     public function testSemanticModeIsOnlyOfferedForBibleAndUnavailableServiceIsExplicit(): void
@@ -298,6 +351,7 @@ final class SearchTest extends CIUnitTestCase
         ]);
         $this->assertStringContainsString('Afficher quelques versets supplémentaires', $html);
         $this->assertStringNotContainsString('Étendre la recherche par sens', $html);
+        $this->assertStringNotContainsString('search-histogram', $html);
         $this->assertStringNotContainsString('name="more"', $html);
         $this->assertStringNotContainsString('100', $html);
         $this->assertGreaterThan(strpos($html, '</ol>'), strpos($html, 'data-semantic-more'));
