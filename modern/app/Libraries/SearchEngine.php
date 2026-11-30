@@ -7,6 +7,7 @@ use Config\Database;
 use InvalidArgumentException;
 use Normalizer;
 use RuntimeException;
+use Config\BibleEditions;
 
 final class SearchEngine
 {
@@ -18,7 +19,7 @@ final class SearchEngine
     }
 
     /** @return array{results: list<array<string, mixed>>, count: int, perPage: int, pattern: string, forms: list<string>} */
-    public function search(SearchQuery $query, ?string $bookName = null): array
+    public function search(SearchQuery $query, ?string $bookName = null, ?string $edition = null): array
     {
         $text = Normalizer::normalize($query->text, Normalizer::FORM_C);
         if ($text === false) {
@@ -61,8 +62,12 @@ final class SearchEngine
             $accentsSensitive = true;
         }
 
-        $table = $bookName === null ? 'bible_verses_v' : 'song_verses_v';
-        $field = $bookName === null ? 'text_strict' : 'text';
+        $table = $bookName === null
+            ? '(SELECT v.*, b.global_book_id, b.identifier AS book_identifier, b.abbreviation AS book_abbreviation
+                FROM bible_edition_verses v JOIN bible_edition_books b
+                ON b.edition_id = v.edition_id AND b.bible_book_id = v.bible_book_id) AS corpus'
+            : 'song_verses_v';
+        $field = 'text';
         $field = $query->caseSensitive ? $field : 'LOWER(' . $field . ')';
         $field = 'CONVERT(' . $field . ' USING utf8mb4) COLLATE utf8mb4_bin';
         $clauses = [];
@@ -85,6 +90,9 @@ final class SearchEngine
         if ($bookName !== null) {
             $where .= " AND hymn_book_name = ? AND language_abbreviation = 'FR'";
             $params[] = $bookName;
+        } else {
+            $where .= ' AND edition_id = ?';
+            $params[] = $edition ?? config(BibleEditions::class)->defaultEdition;
         }
         $count = (int) $this->db->query('SELECT COUNT(*) AS count FROM ' . $table . ' WHERE ' . $where, $params)
             ->getRowArray()['count'];

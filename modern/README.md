@@ -59,8 +59,10 @@ La recherche est testée sur le même schéma avec un dictionnaire de flexions f
 Routes conservées : `/bible`, `/bible/index`, `/bible/read`,
 `/bible/read/{livre}`, `/bible/read/{livre}/{chapitre}` et
 `/bible/read/{livre}/{chapitre}/{verset}`. Le défaut reste Genèse 1.
-L'index distingue les deux testaments ; les versets sont ordonnés par numéro,
-avec les en-têtes de numéro zéro avant le texte. La navigation conserve
+L'index distingue les deux testaments ; la lecture conserve les paragraphes,
+les lignes poétiques, les numéros de versets, les italiques et les notes OSIS.
+Les appels de note mènent aux notes en fin de chapitre, avec un lien de retour.
+La navigation conserve
 les liens par chapitre, et le ciblage d'un verset garde un lien canonique
 vers le chapitre.
 
@@ -69,13 +71,70 @@ Le choix direct d'un chapitre ou d'un cantique reste accessible dans « Choisir 
 sans JavaScript. Les boutons indisponibles aux extrémités ne sont pas des liens.
 La pagination des recherches conserve les options sélectionnées.
 
-Les textes sont désormais échappés comme du texte, et non exécutés comme du HTML.
-Les accents, crochets et retours à la ligne sont conservés. La mise en évidence
+Seules les balises HTML produites par le lecteur OSIS sont rendues ; les textes
+et les attributs sont échappés. Les accents et crochets sont conservés. La mise en évidence
 et le défilement du verset utilisent du JavaScript natif, sans jQuery.
 Les livres, chapitres ou versets invalides renvoient une 404.
 Un index vide ou un chapitre déclaré mais sans données renvoie une 503 journalisée,
 au lieu d'une page de lecture vide présentée comme un succès. Les erreurs de
 connexion restent des erreurs serveur, journalisées par le framework.
+
+### Versions OSIS et import
+
+La version par défaut est **Darby**, édition 2024 (OSIS 2.0). Le sélecteur permet
+aussi de lire **Darby révisée**, édition 2026 (OSIS 2.3). Le paramètre GET
+`version=darby` ou `version=darby-revisee` choisit le corpus pour la lecture,
+l'index et la recherche ; la navigation, les résultats et la pagination gardent
+ce choix. Une version inconnue renvoie une 404 ; une version configurée mais
+non importée renvoie une 503, sans repli sur l'ancien texte.
+
+Les sources sont proposées par [Bibles et Publications Chrétiennes](https://editeurbpc.com/telechargements).
+Darby est dans le domaine public. Darby révisée est sous **CC BY-NC-ND** :
+attribution obligatoire, texte inchangé et usage non commercial. L'utilisation
+non commerciale a été confirmée pour cette intégration. Les crédits, la licence
+et le lien vers la source sont affichés avec chaque version.
+
+Après import du schéma historique et des métadonnées des 66 livres, appliquer
+la migration puis importer les fichiers officiels, depuis `modern/` :
+
+```sh
+php spark migrate
+curl --fail --location --proto '=https' \
+  https://cdn.editeurbpc.com/bible/osis/JND/bible_jnd_2_0.xml -o /tmp/bible-darby.xml
+curl --fail --location --proto '=https' \
+  https://cdn.editeurbpc.com/bible/osis/DBR/bible_dbr_2_3.xml -o /tmp/bible-darby-revisee.xml
+php spark bible:import darby /tmp/bible-darby.xml
+php spark bible:import darby-revisee /tmp/bible-darby-revisee.xml
+```
+
+Exécuter migration et imports avec un compte limité à la base cible disposant
+des droits de création et d'écriture nécessaires, puis rétablir le compte
+applicatif en lecture seule. Ne pas élargir ses droits permanents.
+Les imports créent les tables InnoDB `bible_editions`, `bible_edition_books`,
+`bible_edition_chapters` et `bible_edition_verses`. Les anciennes tables ne sont
+ni supprimées ni réécrites ; elles ne fournissent plus le texte lu ou recherché.
+
+Chaque source est vérifiée avant remplacement (identité OSIS, chapitres,
+milestones et volumes attendus : 66 livres, 1189 chapitres, 31166 versets
+numérotés par version). Un import incomplet est refusé ; le remplacement d'une
+version est transactionnel et réexécutable sans doublons. Le XML de chaque
+chapitre est conservé en base ; l'original complet est archivé, avec son SHA-256,
+dans `writable/bibles/`, ignoré par Git. Sauvegarder cette archive et les quatre
+tables. Retirer les fichiers temporaires téléchargés après import.
+
+Vérification locale du 30 novembre 2026 : les 2378 chapitres stockés correspondent
+aux XML officiels ; le rendu conserve les 6340 notes de Darby et les 9026 notes
+de Darby révisée, ainsi que tous leurs paragraphes et lignes poétiques.
+Le choix de version, les liens de notes et la pagination ont été testés dans
+le navigateur ; les tests ciblés de Bible, recherche et navigation passent.
+
+Pour ajouter une version, déclarer sa source, son identité OSIS, ses crédits,
+sa licence et ses volumes attendus dans [BibleEditions.php](app/Config/BibleEditions.php),
+puis utiliser la même commande d'import. Elle apparaît dans le sélecteur après
+import. Le lecteur accepte actuellement le canon de 66 livres et les chapitres
+OSIS à milestones utilisés par BPC (`p`, `lg`, `l`, `m`, `title`, `verse`, `note`,
+`reference`, et `hi` italique/petites capitales/exposant). Un autre balisage est
+refusé explicitement : étendre le lecteur avec des tests avant son import.
 
 ### Tests MariaDB
 
@@ -83,7 +142,9 @@ L'export fourni contient uniquement la structure, sans `INSERT` de données.
 Ne pas en déduire que les textes réels ont été validés.
 Importer cette structure dans une base **jetable** nommée
 `econcordance_read_tests`, en adaptant le `DEFINER` des vues.
-Les tests effacent et repeuplent quatre tables bibliques avec des textes fictifs ;
+Appliquer aussi la migration des versions à cette base jetable.
+Les tests effacent et repeuplent les tables bibliques historiques et les quatre
+tables de versions avec des textes OSIS fictifs ;
 un garde-fou refuse tout autre nom de base et tout préfixe.
 Ne jamais utiliser une base contenant des données à conserver.
 
@@ -101,6 +162,13 @@ env 'database.tests.DBDriver=MySQLi' \
     tests/feature/SongReadingTest.php tests/feature/SongIndexesTest.php \
     tests/feature/SearchTest.php tests/feature/NewsTest.php \
     tests/feature/ContactTest.php tests/unit/HealthTest.php
+```
+
+Tests ciblés pour les versions et OSIS, avec le même groupe de tests :
+
+```sh
+vendor/bin/phpunit --no-coverage tests/feature/BibleReadingTest.php \
+  tests/feature/SearchTest.php tests/unit/OsisChapterTest.php tests/unit/NavigationTest.php
 ```
 
 Fournir le mot de passe éventuel via la configuration locale, pas dans une
@@ -189,7 +257,9 @@ Routes : `/bible/search` et `/songs/search/{recueil}`.
 Paramètres GET conservés : `query`, `mode` (`and`, `literal`, `verb`),
 `cs=on`, `as=on` et `page`. L'accueil et les pages de lecture/index y donnent accès.
 Une recherche vide affiche le formulaire et l'aide sans interroger les textes.
-Les résultats bibliques recherchent `text_strict`, mais affichent `text`.
+Les résultats bibliques recherchent le texte des versets importés de la version
+choisie, sans les appels ni le contenu des notes. Les en-têtes non numérotés
+sont indexés séparément sous le numéro zéro et liés au chapitre.
 Les cantiques recherchent `text` dans le recueil demandé, uniquement en français,
 avec les refrains inclus comme dans la recherche historique.
 
@@ -226,8 +296,9 @@ HTML et respecte les termes, accents et limites de mots. Le comptage utilise
 les frontières de mots, le surlignage, la pagination et les rejets. Il compare
 aussi une recherche ordinaire à la requête SQL historique. Les fixtures effacent
 les tables des fixtures de lecture ainsi que `verbs_flections` et `verbs_infinitive`,
-uniquement dans la base jetable imposée. La parité complète et les performances
-sur les textes réels restent à mesurer avant la mise en production.
+uniquement dans la base jetable imposée. La comparaison SQL historique utilise
+des fixtures identiques ; les nouveaux corpus ne sont pas supposés identiques
+à l'ancien texte. Mesurer aussi les performances sur l'hébergement cible.
 
 ## Actualités et contact
 
@@ -342,13 +413,14 @@ Volumes constatés : 66 livres, 31229 lignes bibliques (en-têtes inclus),
 5 actualités. Les textes bibliques et de cantiques ne contiennent pas de balises HTML.
 
 La suite en lecture seule `acceptance/RealDataTest.php` vérifie tous les chapitres
-déclarés, les 66 pages initiales de livres, les 370 lectures individuelles,
+déclarés et les pages initiales de livres de chaque version importée, les 370 lectures individuelles,
 les recueils complets, les principales pages d'index et exports, et des recherches
-de référence comparées au SQL historique, y compris les flexions de `jaillir`.
+de référence comparées au corpus sélectionné, y compris les flexions de `jaillir`.
 Elle impose le nom `econcordance_acceptance` et un préfixe vide.
 
 Pour la reproduire, importer une copie complète dans une base privée portant ce
-nom, configurer le groupe `database.tests.*` vers cette copie, puis lancer :
+nom, appliquer la migration et importer les deux versions OSIS dans cette copie,
+configurer le groupe `database.tests.*` vers cette copie, puis lancer :
 
 ```sh
 env 'database.tests.database=econcordance_acceptance' \

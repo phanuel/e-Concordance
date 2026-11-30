@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Models\BibleRepository;
+use App\Libraries\OsisChapter;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\ResponseInterface;
 
@@ -10,10 +11,13 @@ final class Bible extends BaseController
 {
     public function index(): ResponseInterface
     {
-        $books = (new BibleRepository())->books();
+        $edition = BibleRepository::selected($this->request->getGet('version'));
+        $repository = new BibleRepository(null, $edition);
+        $books = $repository->books();
+        $editions = $repository->editions();
 
         if ($books === []) {
-            log_message('error', 'Bible index: no books found in bible_books_v.');
+            log_message('error', 'Bible edition {edition}: no imported books found.', ['edition' => $edition]);
 
             return $this->response->setStatusCode(503)
                 ->setHeader('X-Robots-Tag', 'noindex, nofollow')
@@ -22,14 +26,26 @@ final class Bible extends BaseController
 
         return $this->response
             ->setHeader('X-Robots-Tag', 'noindex, nofollow')
-            ->setBody(view('bible/index', ['books' => $books]));
+            ->setBody(view('bible/index', [
+                'books' => $books, 'edition' => $edition, 'editions' => $editions,
+                'editionInfo' => array_values(array_filter($editions, static fn (array $row): bool => $row['edition_id'] === $edition))[0],
+            ]));
     }
 
     public function read(string $identifier = 'genese', string $chapter = '1', ?string $verse = null): ResponseInterface
     {
         $chapterNumber = $this->number($chapter);
         $targetVerse = $verse === null ? null : $this->number($verse);
-        $repository = new BibleRepository();
+        $edition = BibleRepository::selected($this->request->getGet('version'));
+        $repository = new BibleRepository(null, $edition);
+        $editions = $repository->editions();
+        $editionInfo = array_values(array_filter($editions, static fn (array $row): bool => $row['edition_id'] === $edition))[0] ?? null;
+        if ($editionInfo === null) {
+            log_message('error', 'Bible edition {edition} has not been imported.', ['edition' => $edition]);
+            return $this->response->setStatusCode(503)
+                ->setHeader('X-Robots-Tag', 'noindex, nofollow')
+                ->setBody(view('bible/unavailable'));
+        }
         $book = $repository->book($identifier);
 
         if ($book === null || $chapterNumber > (int) $book['chapters']) {
@@ -37,8 +53,9 @@ final class Bible extends BaseController
         }
 
         $verses = $repository->chapter((int) $book['bible_book_id'], $chapterNumber);
+        $xml = $repository->chapterXml((int) $book['bible_book_id'], $chapterNumber);
 
-        if ($verses === []) {
+        if ($verses === [] || $xml === null) {
             log_message('error', 'Bible chapter missing: {identifier}/{chapter}.', [
                 'identifier' => $identifier,
                 'chapter' => $chapterNumber,
@@ -67,7 +84,12 @@ final class Bible extends BaseController
                 'chapter' => $chapterNumber,
                 'verses' => $verses,
                 'targetVerse' => $targetVerse,
-                'canonical' => $canonical,
+                'edition' => $edition, 'editions' => $editions, 'editionInfo' => $editionInfo,
+                'chapterHtml' => (new OsisChapter($xml))->render(
+                    'bible/read/' . $identifier . '/' . $chapterNumber, $targetVerse, $edition,
+                ),
+                'canonical' => $canonical . ($edition === config(\Config\BibleEditions::class)->defaultEdition
+                    ? '' : '?' . http_build_query(['version' => $edition])),
             ]));
     }
 

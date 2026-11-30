@@ -9,6 +9,10 @@ use CodeIgniter\Test\FeatureTestTrait;
 use Config\Database;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Fixtures\BibleReadingFixture;
+use App\Libraries\BibleImporter;
+use App\Libraries\SearchEngine;
+use App\Libraries\SearchQuery;
+use RuntimeException;
 
 final class BibleReadingTest extends CIUnitTestCase
 {
@@ -56,8 +60,8 @@ final class BibleReadingTest extends CIUnitTestCase
     {
         $db = Database::connect('tests');
         $expected = $db->query(
-            'SELECT * FROM bible_verses_v WHERE bible_book_id = ? AND chapter = ? ORDER BY verse, bible_verse_id',
-            [1, 1],
+            'SELECT * FROM bible_edition_verses WHERE edition_id = ? AND bible_book_id = ? AND chapter = ? ORDER BY verse, bible_verse_id',
+            ['darby', 1, 1],
         )->getResultArray();
 
         $this->assertSame($expected, (new BibleRepository($db))->chapter(1, 1));
@@ -69,8 +73,8 @@ final class BibleReadingTest extends CIUnitTestCase
         $result = $this->get('/bible/read/genese/1/2');
         $result->assertStatus(200);
         $body = $result->response()->getBody();
-        $this->assertStringContainsString('id="verse2" class="verse selected"', $body);
-        $this->assertStringNotContainsString('id="verse1" class="verse selected"', $body);
+        $this->assertStringContainsString('id="verse2" class="verse selected verse-number"', $body);
+        $this->assertStringNotContainsString('id="verse1" class="verse selected verse-number"', $body);
         $this->assertStringContainsString('rel="canonical" href="' . esc(site_url('bible/read'), 'attr') . '"', $body);
         $this->assertStringContainsString(esc(base_url('js/bible-reading.js'), 'attr'), $body);
     }
@@ -138,10 +142,69 @@ final class BibleReadingTest extends CIUnitTestCase
 
     public function testEmptyIndexIsUnavailable(): void
     {
-        Database::connect('tests')->table('bible_books')->emptyTable();
+        Database::connect('tests')->table('bible_editions')->where('edition_id', 'darby')->delete();
 
         $result = $this->get('/bible');
         $result->assertStatus(503);
         $result->assertSee('Contenu indisponible', 'h1');
+    }
+
+    public function testEditionSelectionIsPreservedByReadingNavigationAndCanonical(): void
+    {
+        $body = $this->get('/bible/read/genese/1/2?version=darby-revisee')->response()->getBody();
+        $this->assertStringContainsString('Révision fictive', $body);
+        foreach (['bible', 'bible/search', 'bible/read/genese/2', 'bible/read/genese/1/1'] as $path) {
+            $this->assertStringContainsString(esc(BibleRepository::url($path, 'darby-revisee'), 'attr'), $body);
+        }
+        $this->assertStringContainsString('rel="canonical" href="' . esc(BibleRepository::url('bible/read', 'darby-revisee'), 'attr') . '"', $body);
+        $index = $this->get('/bible?version=darby-revisee')->response()->getBody();
+        $this->assertStringContainsString(esc(BibleRepository::url('bible/read/genese', 'darby-revisee'), 'attr'), $index);
+    }
+
+    public function testUnknownEditionIsNotFound(): void
+    {
+        $this->expectException(PageNotFoundException::class);
+        $this->get('/bible/read?version=inconnue');
+    }
+
+    public function testMissingEditionDoesNotFallBackToAnotherText(): void
+    {
+        Database::connect('tests')->table('bible_editions')->where('edition_id', 'darby-revisee')->delete();
+        $this->get('/bible/read?version=darby-revisee')->assertStatus(503);
+        $this->get('/bible/search?query=Texte&version=darby-revisee')->assertStatus(503);
+    }
+
+    public function testOsisImportIsRepeatableIsolatedAndRejectsIncompleteReplacement(): void
+    {
+        $xml = '<osis xmlns="http://www.bibletechnologies.net/2003/OSIS/namespace"><osisText osisIDWork="Fixture">'
+            . '<header><work osisWork="Fixture"><rights>Éditeur fictif</rights></work></header>'
+            . '<div type="bookGroup"><div type="book" osisID="Gen"><title type="main">Genèse fictive</title>'
+            . '<chapter osisID="Gen.1"><p><verse sID="Gen.1.1" osisID="Gen.1.1" n="1"/>'
+            . 'nouveautefictive<note n="a">noteseulefictive</note>.'
+            . '<verse eID="Gen.1.1"/> <verse sID="Gen.1.2" osisID="Gen.1.2" n="2"/>'
+            . 'Suite fictive.<verse eID="Gen.1.2"/></p></chapter></div></div></osisText></osis>';
+        $metadata = config(\Config\BibleEditions::class)->sources['darby'];
+        $metadata = array_replace($metadata, ['work' => 'Fixture', 'books' => 1, 'chapters' => 1, 'verses' => 2]);
+        $db = Database::connect('tests');
+        $other = (new BibleRepository($db, 'darby-revisee'))->chapter(1, 1);
+        $importer = new BibleImporter($db);
+        $expected = ['books' => 1, 'chapters' => 1, 'verses' => 2];
+        $this->assertSame($expected, $importer->import('darby', $xml, $metadata));
+        $this->assertSame($expected, $importer->import('darby', $xml, $metadata));
+        $this->assertSame($other, (new BibleRepository($db, 'darby-revisee'))->chapter(1, 1));
+        $engine = new SearchEngine($db);
+        $this->assertSame(1, $engine->search(new SearchQuery('nouveautefictive', 'and', false, true, 1))['count']);
+        $this->assertSame(0, $engine->search(new SearchQuery('noteseulefictive', 'and', false, true, 1))['count']);
+        $body = $this->get('/bible/read')->response()->getBody();
+        $this->assertStringContainsString('noteseulefictive', $body);
+        $this->assertStringContainsString('id="note1"', $body);
+        $before = (new BibleRepository($db))->chapter(1, 1);
+        try {
+            $importer->import('darby', $xml, array_replace($metadata, ['verses' => 3]));
+            $this->fail('An incomplete import must be rejected.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('count mismatch', $exception->getMessage());
+        }
+        $this->assertSame($before, (new BibleRepository($db))->chapter(1, 1));
     }
 }

@@ -35,7 +35,8 @@
                         default => $current === $path,
                     };
                     ?>
-                    <a href="<?= esc(site_url($path), 'attr') ?>" <?= $active ? 'aria-current="location"' : '' ?>><?= esc($label) ?></a>
+                    <a href="<?= esc($path === 'bible' && isset($edition)
+                        ? \App\Models\BibleRepository::url($path, $edition) : site_url($path), 'attr') ?>" <?= $active ? 'aria-current="location"' : '' ?>><?= esc($label) ?></a>
                 <?php endforeach ?>
             </nav>
         </div>

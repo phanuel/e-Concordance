@@ -1,6 +1,7 @@
 <?= $this->extend('layouts/main') ?>
 <?php
 use App\Libraries\SearchEngine;
+use App\Models\BibleRepository;
 $title = $book === null ? 'Rechercher dans la Bible' : 'Rechercher dans ' . $book['name'];
 $this->setData(['title' => $title]);
 ?>
@@ -9,9 +10,13 @@ $this->setData(['title' => $title]);
 <?php if ($book !== null): ?>
     <?= $this->include('songs/indexes-menu') ?>
 <?php else: ?>
-    <a href="<?= esc(site_url('bible'), 'attr') ?>">Index des livres</a>
+    <a href="<?= esc(BibleRepository::url('bible', $edition), 'attr') ?>">Index des livres</a>
+    <?= view('bible/credit', ['editionInfo' => $editionInfo]) ?>
 <?php endif ?>
 <form method="get" action="<?= esc(site_url($path), 'attr') ?>">
+    <?php if ($book === null): ?>
+        <?= view('bible/edition-select', compact('edition', 'editions')) ?>
+    <?php endif ?>
     <label>Texte à rechercher
         <input name="query" type="text" maxlength="500" value="<?= esc($query?->text ?? '', 'attr') ?>">
     </label>
@@ -52,7 +57,7 @@ $this->setData(['title' => $title]);
                     : 'Cantique ' . $row['song_number'] . ', ' . ((int) $row['verse'] === 0 ? 'refrain' : 'strophe ' . $row['verse']);
                 ?>
                 <li>
-                    <a href="<?= esc(site_url($url), 'attr') ?>"><?= esc($reference) ?></a>
+                    <a href="<?= esc($book === null ? BibleRepository::url($url, $edition) : site_url($url), 'attr') ?>"><?= esc($reference) ?></a>
                     <p class="metadata"><?= SearchEngine::highlight($row['text'], $result['pattern']) ?></p>
                 </li>
             <?php endforeach ?>
@@ -61,8 +66,8 @@ $this->setData(['title' => $title]);
         <?= view('layouts/pager', [
             'pagerLabel' => 'Pages de résultats',
             'position' => 'Page ' . $query->page . ' sur ' . $pages,
-            'previousUrl' => $query->page > 1 ? site_url($path) . '?' . http_build_query($query->parameters($query->page - 1)) : null,
-            'nextUrl' => $query->page < $pages ? site_url($path) . '?' . http_build_query($query->parameters($query->page + 1)) : null,
+            'previousUrl' => $query->page > 1 ? site_url($path) . '?' . http_build_query($query->parameters($query->page - 1) + ($book === null ? ['version' => $edition] : [])) : null,
+            'nextUrl' => $query->page < $pages ? site_url($path) . '?' . http_build_query($query->parameters($query->page + 1) + ($book === null ? ['version' => $edition] : [])) : null,
         ]) ?>
     <?php endif ?>
 <?php endif ?>

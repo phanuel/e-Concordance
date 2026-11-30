@@ -9,6 +9,7 @@ final class SearchFixture
     public static function load(BaseConnection $db): void
     {
         BibleReadingFixture::load($db);
+        $db->table('bible_verses')->where('bible_verse_id', 4)->delete();
         SongReadingFixture::load($db);
         foreach (['verbs_flections', 'verbs_infinitive'] as $table) {
             $db->table($table)->emptyTable();
@@ -58,5 +59,7 @@ final class SearchFixture
             'song_verse_id' => 300, 'song_id' => 3, 'verse' => 10,
             'text' => 'paginationfictive autre recueil', 'language_id' => 1,
         ]);
+        BibleReadingFixture::loadEdition($db, 'darby');
+        BibleReadingFixture::loadEdition($db, 'darby-revisee');
     }
 }

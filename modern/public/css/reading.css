@@ -474,6 +474,52 @@ nav.page-pager {
     list-style: none;
 }
 
+.edition-picker {
+    max-width: 32rem;
+}
+
+.bible-credit {
+    color: var(--muted);
+    font-size: .85rem;
+}
+
+.chapter > p,
+.poetry {
+    margin: 1rem 0;
+}
+
+.chapter .verse-number {
+    display: inline;
+    min-width: 0;
+    padding: 0 .2rem;
+    font-size: .75em;
+    vertical-align: super;
+}
+
+.poetry-line {
+    padding-left: 1.5rem;
+    text-indent: -1.5rem;
+}
+
+.small-caps {
+    font-variant: small-caps;
+}
+
+.bible-notes {
+    margin-top: 2rem;
+    border-top: 1px solid var(--line);
+    font-size: .9rem;
+}
+
+.bible-notes :target,
+[data-verse].selected {
+    background: #fff1b8;
+}
+
+.note-label {
+    font-weight: 700;
+}
+
 .bible-books a {
     display: flex;
     align-items: center;

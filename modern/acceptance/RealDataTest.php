@@ -22,19 +22,35 @@ final class RealDataTest extends CIUnitTestCase
 
     public function testEveryBibleChapterContainsOrderedText(): void
     {
-        $repository = new BibleRepository();
-        $books = $repository->books();
-        $this->assertCount(66, $books);
-        foreach ($books as $book) {
-            for ($chapter = 1; $chapter <= (int) $book['chapters']; $chapter++) {
-                $rows = $repository->chapter((int) $book['bible_book_id'], $chapter);
-                $this->assertNotEmpty($rows, $book['identifier'] . '/' . $chapter);
-                $numbers = array_map(static fn (array $row): int => (int) $row['verse'], $rows);
-                $ordered = $numbers;
-                sort($ordered, SORT_NUMERIC);
-                $this->assertSame($ordered, $numbers);
+        foreach (config(\Config\BibleEditions::class)->sources as $edition => $source) {
+            $repository = new BibleRepository(null, $edition);
+            $books = $repository->books();
+            $this->assertCount($source['books'], $books);
+            $chapters = 0;
+            $verses = 0;
+            foreach ($books as $book) {
+                for ($chapter = 1; $chapter <= (int) $book['chapters']; $chapter++) {
+                    $chapters++;
+                    $rows = $repository->chapter((int) $book['bible_book_id'], $chapter);
+                    $this->assertNotEmpty($rows, $edition . '/' . $book['identifier'] . '/' . $chapter);
+                    $numbers = array_map(static fn (array $row): int => (int) $row['verse'], $rows);
+                    $ordered = $numbers;
+                    sort($ordered, SORT_NUMERIC);
+                    $this->assertSame($ordered, $numbers);
+                    $xml = $repository->chapterXml((int) $book['bible_book_id'], $chapter);
+                    $this->assertNotNull($xml);
+                    $indexed = (new \App\Libraries\OsisChapter($xml))->verses();
+                    $expected = [];
+                    foreach ($rows as $row) {
+                        $expected[(int) $row['verse']] = $row['text'];
+                        $verses += (int) $row['verse'] > 0 ? 1 : 0;
+                    }
+                    $this->assertSame($expected, $indexed);
+                }
+                $this->get('/bible/read/' . $book['identifier'] . '?version=' . $edition)->assertStatus(200);
             }
-            $this->get('/bible/read/' . $book['identifier'])->assertStatus(200);
+            $this->assertSame($source['chapters'], $chapters);
+            $this->assertSame($source['verses'], $verses);
         }
     }
 
@@ -56,29 +72,32 @@ final class RealDataTest extends CIUnitTestCase
         }
     }
 
-    public function testOrdinarySearchParityWithLegacySqlOnActualTexts(): void
+    public function testSearchMatchesSelectedImportedCorpusOnActualTexts(): void
     {
         $db = Database::connect('tests');
         $engine = new SearchEngine($db);
-        foreach (['sentinelle', 'nuit', 'jaillir', 'continuel', 'Dieu'] as $word) {
-            $expected = (int) $db->query(
-                "SELECT COUNT(*) AS count FROM bible_verses_v
-                 WHERE LOWER(text_strict) REGEXP CONCAT('^.*([[:<:]]', ?, '[[:>:]].*$)')",
-                [mb_strtolower($word, 'UTF-8')],
+        foreach (config(\Config\BibleEditions::class)->sources as $edition => $source) {
+            foreach (['sentinelle', 'nuit', 'jaillir', 'continuel', 'Dieu'] as $word) {
+                $expected = (int) $db->query(
+                    "SELECT COUNT(*) AS count FROM bible_edition_verses
+                     WHERE edition_id = ? AND LOWER(text) REGEXP CONCAT('^.*([[:<:]]', ?, '[[:>:]].*$)')",
+                    [$edition, mb_strtolower($word, 'UTF-8')],
+                )->getRowArray()['count'];
+                $actual = $engine->search(new SearchQuery($word, 'and', false, true, 1), null, $edition);
+                $this->assertSame($expected, $actual['count'], $edition . '/' . $word);
+            }
+            $verbs = $engine->search(new SearchQuery('jaillir', 'verb', false, false, 1), null, $edition);
+            $this->assertGreaterThan(0, $verbs['count']);
+            $terms = array_merge(['jaillir'], $verbs['forms']);
+            $conditions = array_fill(0, count($terms),
+                "LOWER(text) REGEXP CONCAT('^.*([[:<:]]', ?, '[[:>:]].*$)')");
+            $verbCount = (int) $db->query(
+                'SELECT COUNT(*) AS count FROM bible_edition_verses WHERE edition_id = ? AND ('
+                . implode(' OR ', $conditions) . ')',
+                array_merge([$edition], $terms),
             )->getRowArray()['count'];
-            $actual = $engine->search(new SearchQuery($word, 'and', false, true, 1));
-            $this->assertSame($expected, $actual['count'], $word);
+            $this->assertSame($verbCount, $verbs['count']);
         }
-        $verbs = $engine->search(new SearchQuery('jaillir', 'verb', false, false, 1));
-        $this->assertGreaterThan(0, $verbs['count']);
-        $terms = array_merge(['jaillir'], $verbs['forms']);
-        $conditions = array_fill(0, count($terms),
-            "LOWER(text_strict) REGEXP CONCAT('^.*([[:<:]]', ?, '[[:>:]].*$)')");
-        $legacyVerbCount = (int) $db->query(
-            'SELECT COUNT(*) AS count FROM bible_verses_v WHERE ' . implode(' OR ', $conditions),
-            $terms,
-        )->getRowArray()['count'];
-        $this->assertSame($legacyVerbCount, $verbs['count']);
         $this->get('/index/news')->assertStatus(200);
     }
 }

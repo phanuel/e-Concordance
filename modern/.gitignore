@@ -60,6 +60,8 @@ Vagrantfile
 /writable/uploads/*
 !/writable/uploads/index.html
 
+/writable/bibles/
+
 /writable/debugbar/*
 !/writable/debugbar/index.html
 

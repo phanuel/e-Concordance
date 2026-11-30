@@ -104,9 +104,9 @@ final class SearchTest extends CIUnitTestCase
             'verb_tense_id' => 1, 'person' => 1, 'ending' => 'é',
         ]);
         foreach (['testé fictif', 'teste fictif'] as $index => $text) {
-            $db->table('bible_verses')->insert([
+            $db->table('bible_edition_verses')->insert([
                 'bible_verse_id' => 400 + $index, 'bible_book_id' => 1, 'chapter' => 2,
-                'verse' => 60 + $index, 'text' => $text, 'text_strict' => $text,
+                'edition_id' => 'darby', 'verse' => 60 + $index, 'text' => $text,
             ]);
         }
         $result = (new SearchEngine())->search(new SearchQuery('tester', 'verb', false, false, 1));
@@ -150,10 +150,10 @@ final class SearchTest extends CIUnitTestCase
         $this->assertSame(1, $engine->search(new SearchQuery('paginationfictive', 'and', false, false, 1), 'Enfants fictif')['count']);
     }
 
-    public function testStrictBibleTextIsSearchedButDisplayTextIsEscaped(): void
+    public function testImportedBibleTextIsSearchedAndDisplayTextIsEscaped(): void
     {
         $engine = new SearchEngine();
-        $this->assertSame(0, $engine->search(new SearchQuery('marqueur', 'and', false, true, 1))['count']);
+        $this->assertSame(1, $engine->search(new SearchQuery('marqueur', 'and', false, true, 1))['count']);
         $body = $this->get('/bible/search?query=affiché&mode=and')->response()->getBody();
         $this->assertStringContainsString('&lt;script&gt;fictif&lt;/script&gt;', $body);
         $this->assertStringContainsString('<mark>affiché</mark>', $body);
@@ -179,6 +179,20 @@ final class SearchTest extends CIUnitTestCase
         $this->get('/bible/search?query=absentfictif')->assertSee('Aucun résultat avec ces options.');
     }
 
+    public function testSearchIsScopedToEditionAndPaginationAndResultsKeepIt(): void
+    {
+        $engine = new SearchEngine();
+        $query = new SearchQuery('Révision', 'and', false, true, 1);
+        $this->assertSame(0, $engine->search($query, null, 'darby')['count']);
+        $this->assertGreaterThan(25, $engine->search($query, null, 'darby-revisee')['count']);
+        $body = $this->get('/bible/search?query=Révision&as=on&version=darby-revisee')->response()->getBody();
+        $next = site_url('bible/search') . '?' . http_build_query(
+            $query->parameters(2) + ['version' => 'darby-revisee'],
+        );
+        $this->assertStringContainsString(esc($next, 'attr'), $body);
+        $this->assertStringContainsString(esc(\App\Models\BibleRepository::url('bible/read/genese/1/1', 'darby-revisee'), 'attr'), $body);
+    }
+
     public function testPaginationLinksRetainAllOptionsAndReachTargets(): void
     {
         $result = $this->get('/bible/search?query=paginationfictive&mode=and&cs=on&as=on');
@@ -186,6 +200,7 @@ final class SearchTest extends CIUnitTestCase
         $body = $result->response()->getBody();
         $url = site_url('bible/search') . '?' . http_build_query([
             'query' => 'paginationfictive', 'mode' => 'and', 'cs' => 'on', 'as' => 'on', 'page' => 2,
+            'version' => 'darby',
         ]);
         $this->assertStringContainsString('rel="next" href="' . esc($url, 'attr') . '"', $body);
         $this->get('/bible/search?query=paginationfictive&mode=and&cs=on&as=on&page=2')->assertSee('Page 2 sur 2');

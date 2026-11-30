@@ -9,6 +9,7 @@ use CodeIgniter\Database\Exceptions\DatabaseException;
 use Config\App;
 use Config\Database;
 use Config\Email;
+use Config\BibleEditions;
 
 final class Preflight extends BaseCommand
 {
@@ -45,7 +46,7 @@ final class Preflight extends BaseCommand
         } else {
             try {
                 $db = Database::connect();
-                foreach (['bible_books_v', 'bible_verses_v', 'song_verses_v', 'songs_v', 'verbs_flections_v'] as $view) {
+                foreach (['bible_books_v', 'song_verses_v', 'songs_v', 'verbs_flections_v'] as $view) {
                     $row = $db->query(
                         'SELECT TABLE_TYPE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
                         [$view],
@@ -54,6 +55,22 @@ final class Preflight extends BaseCommand
                     if (($row['TABLE_TYPE'] ?? null) === 'VIEW') {
                         $count = (int) $db->table($view)->countAllResults();
                         $check($count > 0, 'Data available in ' . $view);
+                    }
+                }
+                if (! $db->tableExists('bible_editions')) {
+                    $check(false, 'Bible edition schema migrated');
+                } else {
+                    foreach (config(BibleEditions::class)->sources as $edition => $source) {
+                        $check($db->table('bible_editions')->where('edition_id', $edition)->countAllResults() === 1,
+                            'Bible edition imported: ' . $edition);
+                        foreach (['books', 'chapters', 'verses'] as $kind) {
+                            $builder = $db->table('bible_edition_' . $kind)->where('edition_id', $edition);
+                            if ($kind === 'verses') {
+                                $builder->where('verse >', 0);
+                            }
+                            $check($builder->countAllResults() === $source[$kind],
+                                $edition . ' ' . $kind . ' count matches source');
+                        }
                     }
                 }
                 $missing = 0;
