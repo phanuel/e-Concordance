@@ -465,6 +465,35 @@ nav.page-pager {
     font-size: .9rem;
 }
 
+.bible-books {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+    gap: .4rem;
+    margin: .75rem 0;
+    padding: 0;
+    list-style: none;
+}
+
+.bible-books a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    height: 100%;
+    padding: .35rem .6rem;
+    border: 1px solid var(--line);
+    border-radius: .4rem;
+    background: #fff;
+    font-size: .9rem;
+    line-height: 1.35;
+    text-decoration: none;
+}
+
+.bible-books a:hover {
+    border-color: #95b6cc;
+    background: #eaf3f8;
+    text-decoration: underline;
+}
+
 @media (max-width: 450px) {
     nav.page-pager {
         grid-template-columns: 1fr 1fr;

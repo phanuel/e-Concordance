@@ -6,7 +6,7 @@
 <?php foreach ([0 => 'Ancien Testament', 1 => 'Nouveau Testament'] as $testament => $label): ?>
     <section>
         <h2><?= esc($label) ?></h2>
-        <ul>
+        <ul class="bible-books">
             <?php foreach ($books as $book): ?>
                 <?php if ((int) $book['is_new_testament'] === $testament): ?>
                     <li>
