@@ -426,6 +426,13 @@ pas de balayage supplémentaire des textes pour produire le graphique.
   Les homographes restent indiscernables ; les flexions conservent leurs accents
   même si l'option d'accentuation insensible est sélectionnée.
 
+L'interface regroupe ces trois modes sous **Recherche textuelle**, et nomme
+leurs résultats **correspondances textuelles** (éléments trouvés surlignés).
+La **Recherche par sens** affiche des **suggestions par sens**, pas des
+correspondances textuelles garanties. Les en-têtes de résultats sont identifiés
+par ces libellés, une explication et des couleurs distinctes (bleu / violet),
+sans dépendre de la couleur seule.
+
 Les options de casse et d'accents sont indépendantes en mode mots. La combinaison
 casse sensible / accents insensibles du mode chaîne reste rejetée explicitement,
 comme dans l'ancienne application. Les comparaisons utilisent MariaDB avec du
@@ -468,7 +475,7 @@ dépend pas du service local. Les formulations courantes telles que « trouve-mo
 les versets qui parlent de ... » sont réduites à leur sujet avant encodage ;
 les autres questions sont transmises telles quelles au modèle.
 
-La recherche par défaut reste lexicale (« Par mots »). Après les résultats
+La recherche par défaut reste textuelle (« Par mots »). Après les résultats
 bibliques d'un mode classique, y compris si aucun verset n'est trouvé, le bouton
 « Étendre la recherche par sens » relance la même demande en mode sémantique
 en conservant l'édition et en repartant du premier lot. Aucun appel au modèle

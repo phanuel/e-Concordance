@@ -267,6 +267,10 @@ final class SearchTest extends CIUnitTestCase
             $response = $this->get('/bible/search?' . http_build_query($params));
             $response->assertStatus(200);
             $body = $response->response()->getBody();
+            $this->assertStringContainsString('search-results--textual', $body);
+            $response->assertSee('Recherche textuelle', '.search-result-label');
+            $this->assertStringContainsString('correspondance(s) textuelle(s)', $body);
+            $this->assertStringNotContainsString('Suggestions par sens pour', $body);
             $extensionUrl = site_url('bible/search') . '?' . http_build_query([
                 'query' => $params['query'], 'mode' => 'semantic', 'version' => 'darby-revisee',
             ]);
@@ -350,6 +354,9 @@ final class SearchTest extends CIUnitTestCase
                 ->where('edition_id', 'darby')->get()->getRowArray(), 'path' => 'bible/search',
         ]);
         $this->assertStringContainsString('Afficher quelques versets supplémentaires', $html);
+        $this->assertStringContainsString('search-results--semantic', $html);
+        $this->assertStringContainsString('Suggestions par sens pour', $html);
+        $this->assertStringContainsString('pas des correspondances textuelles garanties', $html);
         $this->assertStringNotContainsString('Étendre la recherche par sens', $html);
         $this->assertStringNotContainsString('search-histogram', $html);
         $this->assertStringNotContainsString('name="more"', $html);

@@ -20,17 +20,18 @@ $this->setData(['title' => $title]);
     <label>Texte à rechercher
         <input name="query" type="text" maxlength="500" value="<?= esc($query?->text ?? '', 'attr') ?>">
     </label>
-    <label>Mode
+    <label>Mode de recherche
         <select name="mode">
-            <?php
-            $modes = ['and' => 'Par mots (ordre indifférent)', 'literal' => 'Chaîne de caractères', 'verb' => 'Formes conjuguées du verbe'];
-            if ($book === null) {
-                $modes['semantic'] = 'Par sens (langage naturel)';
-            }
-            foreach ($modes as $value => $label):
-            ?>
-                <option value="<?= $value ?>" <?= ($query?->mode ?? 'and') === $value ? 'selected' : '' ?>><?= esc($label) ?></option>
-            <?php endforeach ?>
+            <optgroup label="Recherche textuelle">
+                <?php foreach (['and' => 'Par mots (ordre indifférent)', 'literal' => 'Chaîne de caractères', 'verb' => 'Formes conjuguées du verbe'] as $value => $label): ?>
+                    <option value="<?= $value ?>" <?= ($query?->mode ?? 'and') === $value ? 'selected' : '' ?>><?= esc($label) ?></option>
+                <?php endforeach ?>
+            </optgroup>
+            <?php if ($book === null): ?>
+                <optgroup label="Recherche par sens">
+                    <option value="semantic" <?= $query?->mode === 'semantic' ? 'selected' : '' ?>>Par sens (langage naturel)</option>
+                </optgroup>
+            <?php endif ?>
         </select>
     </label>
     <label><input type="checkbox" name="cs" value="on" <?= $query?->caseSensitive ? 'checked' : '' ?>> Sensible à la casse</label>
@@ -41,12 +42,19 @@ $this->setData(['title' => $title]);
     <p role="alert"><?= esc($error) ?></p>
 <?php endif ?>
 <?php if ($result !== null): ?>
-    <div <?= $query->mode === 'semantic' ? 'data-semantic-results' : '' ?>>
-    <h2><?= $query->mode === 'semantic' ? 'Versets proposés' : $result['count'] . ' résultat(s)' ?> pour <?= esc($query->text) ?></h2>
+    <div class="search-results <?= $query->mode === 'semantic' ? 'search-results--semantic' : 'search-results--textual' ?>" <?= $query->mode === 'semantic' ? 'data-semantic-results' : '' ?>>
+    <header class="search-result-heading">
+    <p class="search-result-label"><?= $query->mode === 'semantic' ? 'Recherche par sens' : 'Recherche textuelle' ?></p>
+    <h2><?= $query->mode === 'semantic' ? 'Suggestions par sens' : $result['count'] . ' correspondance(s) textuelle(s)' ?> pour <?= esc($query->text) ?></h2>
     <?php if ($query->mode === 'semantic'): ?>
-        <p>Les premières suggestions privilégient la proximité de sens. Ce score ne garantit pas la pertinence :
-            vérifiez le contexte. Les options de casse et d’accents ne s’appliquent pas.</p>
+        <p>Passages proposés pour leur proximité de sens, même sans les mots recherchés.
+            Ce sont des suggestions, pas des correspondances textuelles garanties : vérifiez le contexte.
+            Les options de casse et d’accents ne s’appliquent pas.</p>
+    <?php else: ?>
+        <p>Correspondances trouvées dans le texte selon le mode et les options choisis.
+            Les éléments correspondants sont surlignés.</p>
     <?php endif ?>
+    </header>
     <?php if ($query->mode === 'verb'): ?>
         <p>Les homographes peuvent produire des résultats inattendus.
             Les formes conjuguées gardent leurs accents.</p>
@@ -123,6 +131,7 @@ $this->setData(['title' => $title]);
         <script src="<?= esc(base_url('js/semantic-search.js'), 'attr') ?>" defer></script>
     <?php elseif ($book === null): ?>
         <p>
+            Pour explorer aussi des passages liés au sens de votre demande :
             <a class="nav-button" href="<?= esc(site_url($path) . '?' . http_build_query([
                 'query' => $query->text, 'mode' => 'semantic', 'version' => $edition,
             ]), 'attr') ?>">Étendre la recherche par sens</a>
@@ -132,17 +141,20 @@ $this->setData(['title' => $title]);
 <?php endif ?>
 <section>
     <h2>Modes de recherche</h2>
+    <h3>Recherche textuelle : retrouver les mots</h3>
     <p>Par mots : tous les mots entiers doivent se trouver dans le même verset ou la même strophe, dans un ordre quelconque.
         La ponctuation courante est ignorée. Maximum : 32 termes.</p>
     <p>Chaîne de caractères : recherche une portion de texte contiguë. Les caractères %, _ et les opérateurs de
         regex sont traités comme du texte, pas comme des jokers.</p>
     <p>Verbe : saisir un seul infinitif avec ses accents. Les flexions proviennent du dictionnaire existant.</p>
-    <?php if ($book === null): ?>
-        <p>Par sens : décrivez un thème ou posez une question en français. Une courte sélection de l’édition choisie
-            est proposée d’abord. Le bouton en fin de résultats ajoute cinq versets à chaque clic, par proximité
-            décroissante. Les en-têtes et les notes ne sont pas recherchés.</p>
-    <?php endif ?>
     <p>La combinaison casse sensible et accents insensibles reste indisponible en mode chaîne de caractères.</p>
+    <?php if ($book === null): ?>
+        <h3>Recherche par sens : explorer une idée</h3>
+        <p>Décrivez un thème ou posez une question en français. Une courte sélection de l’édition choisie
+            est proposée d’abord. Le bouton en fin de résultats ajoute cinq versets à chaque clic, par proximité
+            décroissante. Les suggestions ne nécessitent pas les mêmes mots et peuvent être moins pertinentes.
+            Les en-têtes et les notes ne sont pas recherchés.</p>
+    <?php endif ?>
     <?php if ($book !== null): ?>
         <p>Un numéro de cantique permet d’accéder directement à sa lecture.</p>
         <p>Pour les références sans autorisation de republication, seuls le titre et les métadonnées disponibles

@@ -361,6 +361,37 @@ button:hover {
     background: var(--link-hover);
 }
 
+.search-result-heading {
+    margin: 1.5rem 0;
+    padding: 1rem 1.25rem;
+    border-left: .3rem solid var(--link);
+    border-radius: .3rem;
+    background: #edf5fa;
+}
+
+.search-result-heading h2 {
+    margin: .35rem 0;
+}
+
+.search-result-heading p {
+    margin: .5rem 0 0;
+}
+
+.search-result-heading .search-result-label {
+    margin: 0;
+    color: var(--link);
+    font-weight: 700;
+}
+
+.search-results--semantic .search-result-heading {
+    border-color: #684096;
+    background: #f5f0fb;
+}
+
+.search-results--semantic .search-result-label {
+    color: #684096;
+}
+
 .search-histogram {
     margin: 1.5rem 0;
     padding: 1rem;
