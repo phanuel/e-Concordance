@@ -3,23 +3,29 @@
 $name = $book['name'] === 'Psaumes' ? 'Psaume' : $book['name'];
 $title = (int) $book['chapters'] === 1 ? $name : $name . ' ' . $chapter;
 $this->setData(['title' => $title]);
+$pager = [
+    'pagerLabel' => 'Navigation entre les chapitres',
+    'position' => 'Chapitre ' . $chapter . ' sur ' . $book['chapters'],
+    'previousUrl' => $chapter > 1 ? site_url('bible/read/' . $book['identifier'] . '/' . ($chapter - 1)) : null,
+    'nextUrl' => $chapter < (int) $book['chapters'] ? site_url('bible/read/' . $book['identifier'] . '/' . ($chapter + 1)) : null,
+];
 ?>
 <?= $this->section('content') ?>
 <h1><?= esc($title) ?></h1>
-<a href="<?= esc(site_url('bible'), 'attr') ?>">Index des livres</a>
-<a href="<?= esc(site_url('bible/search'), 'attr') ?>">Rechercher dans la Bible</a>
-<nav aria-label="Navigation entre les chapitres">
-    <?php if ($chapter > 1): ?>
-        <a rel="prev" href="<?= esc(site_url('bible/read/' . $book['identifier'] . '/' . ($chapter - 1)), 'attr') ?>">Précédent</a>
-    <?php endif ?>
+<nav class="section-nav" aria-label="Accès à la Bible">
+    <a href="<?= esc(site_url('bible'), 'attr') ?>">Index des livres</a>
+    <a href="<?= esc(site_url('bible/search'), 'attr') ?>">Rechercher dans la Bible</a>
+</nav>
+<?= view('layouts/pager', $pager) ?>
+<details class="number-picker">
+    <summary>Choisir un chapitre</summary>
+    <nav class="number-nav" aria-label="Chapitres">
     <?php for ($number = 1; $number <= (int) $book['chapters']; $number++): ?>
         <a href="<?= esc(site_url('bible/read/' . $book['identifier'] . '/' . $number), 'attr') ?>"
-           <?= $number === $chapter ? 'aria-current="page"' : '' ?>><?= $number ?></a>
+           aria-label="Chapitre <?= $number ?>" <?= $number === $chapter ? 'aria-current="page"' : '' ?>><?= $number ?></a>
     <?php endfor ?>
-    <?php if ($chapter < (int) $book['chapters']): ?>
-        <a rel="next" href="<?= esc(site_url('bible/read/' . $book['identifier'] . '/' . ($chapter + 1)), 'attr') ?>">Suivant</a>
-    <?php endif ?>
-</nav>
+    </nav>
+</details>
 <div class="chapter">
     <?php foreach ($verses as $row): ?>
         <?php $number = (int) $row['verse']; ?>
@@ -34,6 +40,7 @@ $this->setData(['title' => $title]);
         <?php endif ?>
     <?php endforeach ?>
 </div>
+<?= view('layouts/pager', $pager) ?>
 <?php if ($targetVerse !== null): ?>
     <script src="<?= esc(base_url('js/bible-reading.js'), 'attr') ?>" defer></script>
 <?php endif ?>

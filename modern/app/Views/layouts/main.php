@@ -19,11 +19,24 @@
                      alt="e-Concordance" width="211" height="25">
             </a>
             <nav class="site-nav" aria-label="Navigation principale">
-                <a href="<?= esc(site_url(), 'attr') ?>">Accueil</a>
-                <a href="<?= esc(site_url('bible'), 'attr') ?>">Bible</a>
-                <a href="<?= esc(site_url('songs/search/hymnes-et-cantiques'), 'attr') ?>">Cantiques</a>
-                <a href="<?= esc(site_url('index/news'), 'attr') ?>">Nouveautés</a>
-                <a href="<?= esc(site_url('index/contact'), 'attr') ?>">Contact</a>
+                <?php foreach ([
+                    '' => 'Accueil',
+                    'bible' => 'Bible',
+                    'songs/search/hymnes-et-cantiques' => 'Cantiques',
+                    'index/news' => 'Nouveautés',
+                    'index/contact' => 'Contact',
+                ] as $path => $label): ?>
+                    <?php
+                    $current = uri_string();
+                    $active = match ($path) {
+                        '' => in_array($current, ['', 'index', 'index/index'], true),
+                        'bible' => $current === 'bible' || str_starts_with($current, 'bible/'),
+                        'songs/search/hymnes-et-cantiques' => str_starts_with($current, 'songs/'),
+                        default => $current === $path,
+                    };
+                    ?>
+                    <a href="<?= esc(site_url($path), 'attr') ?>" <?= $active ? 'aria-current="location"' : '' ?>><?= esc($label) ?></a>
+                <?php endforeach ?>
             </nav>
         </div>
     </header>
@@ -32,6 +45,7 @@
     </main>
     <footer class="site-footer">
         <p>e-Concordance <span aria-hidden="true">·</span> Version de préproduction — migration en cours</p>
+        <a href="#contenu">Retour en haut</a>
     </footer>
 </body>
 </html>

@@ -10,25 +10,28 @@ if (! $all) {
     }
 }
 $this->setData(['title' => $title]);
+$pager = [
+    'pagerLabel' => 'Navigation entre les cantiques',
+    'position' => 'Cantique ' . $songNumber,
+    'previousUrl' => $previous !== null ? site_url('songs/read/' . $book['identifier'] . '/' . $previous) : null,
+    'nextUrl' => $next !== null ? site_url('songs/read/' . $book['identifier'] . '/' . $next) : null,
+];
 ?>
 <?= $this->section('content') ?>
 <h1><?= esc($book['name']) ?><?= $all ? '' : ' - n°' . $songNumber ?></h1>
 <?= $this->include('songs/indexes-menu') ?>
-<nav aria-label="Navigation entre les cantiques">
-    <?php if (! $all && $previous !== null): ?>
-        <a rel="prev" href="<?= esc(site_url('songs/read/' . $book['identifier'] . '/' . $previous), 'attr') ?>">Précédent</a>
-    <?php endif ?>
+<?php if (! $all): ?>
+    <?= view('layouts/pager', $pager) ?>
+<?php endif ?>
+<details class="number-picker">
+    <summary>Choisir un cantique</summary>
+    <nav class="number-nav" aria-label="Numéros des cantiques">
     <?php foreach ($numbers as $number): ?>
         <a href="<?= esc($all ? '#song' . $number : site_url('songs/read/' . $book['identifier'] . '/' . $number), 'attr') ?>"
-           <?= $number === $songNumber ? 'aria-current="page"' : '' ?>><?= $number ?></a>
+           aria-label="Cantique <?= $number ?>" <?= $number === $songNumber ? 'aria-current="page"' : '' ?>><?= $number ?></a>
     <?php endforeach ?>
-    <?php if (! $all && $next !== null): ?>
-        <a rel="next" href="<?= esc(site_url('songs/read/' . $book['identifier'] . '/' . $next), 'attr') ?>">Suivant</a>
-    <?php endif ?>
-    <?php if (! $all): ?>
-        <a href="<?= esc(site_url('songs/readall/' . $book['identifier']), 'attr') ?>">Recueil complet</a>
-    <?php endif ?>
-</nav>
+    </nav>
+</details>
 <?php foreach ($groups as $number => $rows): ?>
     <section id="song<?= $number ?>" class="<?= $all && $number === $songNumber && $targetVerse === null ? 'selected' : '' ?>">
         <?php if ($all): ?>
@@ -46,6 +49,9 @@ $this->setData(['title' => $title]);
                 <span><?= esc($row['text']) ?></span>
             </p>
         <?php endforeach ?>
+        <?php if (! $all): ?>
+            <?= view('layouts/pager', $pager) ?>
+        <?php endif ?>
     </section>
 <?php endforeach ?>
 <?php if ($song !== null): ?>

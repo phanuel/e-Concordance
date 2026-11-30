@@ -58,15 +58,12 @@ $this->setData(['title' => $title]);
             <?php endforeach ?>
         </ol>
         <?php $pages = (int) ceil($result['count'] / $result['perPage']); ?>
-        <nav aria-label="Pages de résultats">
-            <?php if ($query->page > 1): ?>
-                <a rel="prev" href="<?= esc(site_url($path) . '?' . http_build_query($query->parameters($query->page - 1)), 'attr') ?>">Précédent</a>
-            <?php endif ?>
-            <span>Page <?= $query->page ?> sur <?= $pages ?></span>
-            <?php if ($query->page < $pages): ?>
-                <a rel="next" href="<?= esc(site_url($path) . '?' . http_build_query($query->parameters($query->page + 1)), 'attr') ?>">Suivant</a>
-            <?php endif ?>
-        </nav>
+        <?= view('layouts/pager', [
+            'pagerLabel' => 'Pages de résultats',
+            'position' => 'Page ' . $query->page . ' sur ' . $pages,
+            'previousUrl' => $query->page > 1 ? site_url($path) . '?' . http_build_query($query->parameters($query->page - 1)) : null,
+            'nextUrl' => $query->page < $pages ? site_url($path) . '?' . http_build_query($query->parameters($query->page + 1)) : null,
+        ]) ?>
     <?php endif ?>
 <?php endif ?>
 <section>

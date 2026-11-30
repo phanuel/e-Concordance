@@ -361,7 +361,7 @@ button:hover {
     background: var(--link-hover);
 }
 
-nav:not(.site-nav):not(.category-links) {
+nav:not(.site-nav):not(.category-links):not(.page-pager) {
     display: flex;
     flex-wrap: wrap;
     gap: .65rem;
@@ -370,6 +370,110 @@ nav:not(.site-nav):not(.category-links) {
 
 [aria-current="page"] {
     font-weight: 700;
+}
+
+.site-nav [aria-current="location"],
+.section-nav [aria-current="page"],
+.collection-nav [aria-current="location"] {
+    background: #eaf3f8;
+    color: var(--link-hover);
+    font-weight: 700;
+}
+
+.section-nav a,
+.collection-nav a,
+.number-nav a,
+.nav-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: .5rem .85rem;
+    border: 1px solid #c8d8e3;
+    border-radius: .5rem;
+    background: #fff;
+    text-decoration: none;
+}
+
+.section-nav a:hover,
+.collection-nav a:hover,
+.number-nav a:hover,
+.nav-button:hover {
+    background: #eaf3f8;
+    border-color: #95b6cc;
+}
+
+nav.page-pager {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .75rem;
+    padding: .75rem 0;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+}
+
+.nav-button {
+    gap: .5rem;
+    background: var(--link);
+    border-color: var(--link);
+    color: #fff;
+    font-weight: 650;
+}
+
+.nav-button:hover {
+    background: var(--link-hover);
+    color: #fff;
+}
+
+.nav-button.is-disabled {
+    background: #f1f4f6;
+    border-color: var(--line);
+    color: #65717a;
+}
+
+.page-position {
+    text-align: center;
+    font-size: .95rem;
+    font-weight: 600;
+}
+
+.number-picker {
+    margin: 1rem 0;
+    padding: .75rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: .6rem;
+    background: #fff;
+}
+
+.number-picker summary {
+    cursor: pointer;
+    color: var(--link);
+    font-weight: 600;
+}
+
+.number-nav a {
+    min-width: 2.75rem;
+}
+
+.number-nav [aria-current="page"] {
+    background: var(--link);
+    color: #fff;
+}
+
+.collection-nav {
+    font-size: .9rem;
+}
+
+@media (max-width: 450px) {
+    nav.page-pager {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .page-position {
+        grid-column: 1 / -1;
+        grid-row: 1;
+    }
 }
 
 .verse {

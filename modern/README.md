@@ -64,6 +64,11 @@ avec les en-têtes de numéro zéro avant le texte. La navigation conserve
 les liens par chapitre, et le ciblage d'un verset garde un lien canonique
 vers le chapitre.
 
+La lecture propose des boutons Précédent/Suivant en haut et en bas du texte.
+Le choix direct d'un chapitre ou d'un cantique reste accessible dans « Choisir »,
+sans JavaScript. Les boutons indisponibles aux extrémités ne sont pas des liens.
+La pagination des recherches conserve les options sélectionnées.
+
 Les textes sont désormais échappés comme du texte, et non exécutés comme du HTML.
 Les accents, crochets et retours à la ligne sont conservés. La mise en évidence
 et le défilement du verset utilisent du JavaScript natif, sans jQuery.
