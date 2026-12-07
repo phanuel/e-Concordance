@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Libraries\SearchEngine;
+use App\Libraries\BibleWordIndex;
 use App\Libraries\SearchQuery;
 use App\Libraries\SemanticSearch;
 use App\Libraries\SemanticSearchException;
@@ -61,6 +62,83 @@ final class SearchTest extends CIUnitTestCase
         $body = SearchEngine::highlight($result['results'][0]['text'], $result['pattern']);
         $this->assertStringContainsString('<mark>nuit</mark>', $body);
         $this->assertStringContainsString('<mark>sentinelle</mark>', $body);
+    }
+
+    public function testQuotedExpressionsMatchContiguouslyWithoutChangingLiteralSearch(): void
+    {
+        $db = Database::connect('tests');
+        foreach ([100 => 'amour vie éternelle', 101 => 'vie éternelle et amour',
+            102 => 'amour vie vraiment éternelle', 103 => 'amour éternelle vie'] as $id => $text) {
+            $db->table('bible_edition_verses')->where('edition_id', 'darby')->where('bible_verse_id', $id)->update(['text' => $text]);
+        }
+        $engine = new SearchEngine($db);
+        $query = new SearchQuery('amour "vie éternelle"', 'and', false, false, 1);
+        $result = $engine->search($query);
+        $this->assertSame([100, 101], array_map('intval', array_column($result['results'], 'bible_verse_id')));
+        $this->assertSame('<mark>amour</mark> <mark>vie éternelle</mark>',
+            SearchEngine::highlight($result['results'][0]['text'], $result['pattern']));
+        $this->assertSame(0, $engine->search(new SearchQuery($query->text, 'literal', false, false, 1))['count']);
+        $overlap = $engine->search(new SearchQuery('vie "vie éternelle"', 'and', false, false, 1));
+        $this->assertSame('amour <mark>vie éternelle</mark>',
+            SearchEngine::highlight('amour vie éternelle', $overlap['pattern']));
+    }
+
+    public function testRelevanceReordersButDoesNotChangeMatchesOrHistogram(): void
+    {
+        $db = Database::connect('tests');
+        foreach ([100 => 'longue introduction vie éternelle', 101 => 'vie éternelle',
+            102 => 'éternelle vie', 103 => 'vie vraiment éternelle'] as $id => $text) {
+            $db->table('bible_edition_verses')->where('edition_id', 'darby')->where('bible_verse_id', $id)->update(['text' => $text]);
+        }
+        $engine = new SearchEngine($db);
+        $canonical = $engine->search(new SearchQuery('vie éternelle', 'and', false, false, 1));
+        $ranked = $engine->search(new SearchQuery('vie éternelle', 'and', false, false, 1, '', 'relevance'));
+        $this->assertSame([100, 101, 102, 103], array_map('intval', array_column($canonical['results'], 'bible_verse_id')));
+        $this->assertSame([101, 100, 102, 103], array_map('intval', array_column($ranked['results'], 'bible_verse_id')));
+        $this->assertSame($canonical['count'], $ranked['count']);
+        $this->assertSame($canonical['bookCounts'], $ranked['bookCounts']);
+    }
+
+    public function testIndexedSearchPreservesSqlResultsIncludingStrictOptionsAndReimportedIds(): void
+    {
+        $db = Database::connect('tests');
+        $db->table('bible_edition_verses')->where('edition_id', 'darby')->where('bible_verse_id', 113)
+            ->update(['text' => "l'amour du bien-aimé e\u{0301}cole 123_code"]);
+        $root = WRITEPATH . 'lexical-test-' . bin2hex(random_bytes(8));
+        $index = new BibleWordIndex($root);
+        $source = str_repeat('a', 64);
+        try {
+            foreach (['darby', 'darby-revisee'] as $edition) {
+                $index->build($edition, $source, $db->table('bible_edition_verses')
+                    ->where('edition_id', $edition)->get()->getResultArray());
+            }
+            $db->table('bible_edition_verses')->where('edition_id', 'darby')->where('bible_verse_id', 100)
+                ->update(['bible_verse_id' => 9100]);
+            $plain = new SearchEngine($db);
+            $indexed = new SearchEngine($db, null, $index);
+            foreach (['darby', 'darby-revisee'] as $edition) {
+                foreach (['école', "e\u{0301}cole", 'nuit sentinelle', 'nuit "sentinelle fictive"',
+                    "l'amour", 'bien-aimé', '123_code', 'absentfictif', 'paginationfictive'] as $text) {
+                    foreach ([[false, false], [false, true], [true, false], [true, true]] as [$cs, $as]) {
+                        $query = new SearchQuery($text, 'and', $cs, $as, 1);
+                        $this->assertSame($plain->search($query, null, $edition, $source),
+                            $indexed->search($query, null, $edition, $source), $edition . ': ' . $text);
+                    }
+                }
+            }
+            $query = new SearchQuery('paginationfictive', 'and', false, false, 2, 'genese', 'relevance');
+            $this->assertSame($plain->search($query, null, 'darby', $source), $indexed->search($query, null, 'darby', $source));
+            $this->assertSame($plain->search($query, null, 'darby', $source), $indexed->search($query, null, 'darby', 'changed-source'));
+        } finally {
+            foreach (['darby', 'darby-revisee'] as $edition) {
+                if (! is_dir($root . '/' . $edition)) continue;
+                foreach (new \DirectoryIterator($root . '/' . $edition) as $file) {
+                    if ($file->isFile()) unlink($file->getPathname());
+                }
+                rmdir($root . '/' . $edition);
+            }
+            if (is_dir($root)) rmdir($root);
+        }
     }
 
     public function testOrdinaryWordSearchMatchesLegacySqlReference(): void
@@ -526,6 +604,44 @@ final class SearchTest extends CIUnitTestCase
         $this->assertStringContainsString(esc(site_url('songs/read/hymnes-et-cantiques/1/10'), 'attr'), $songBody);
     }
 
+    public function testRelevancePaginationKeepsEditionBookAndOptions(): void
+    {
+        $query = new SearchQuery('paginationfictive', 'and', true, true, 1, 'genese', 'relevance');
+        $params = $query->parameters(1) + ['version' => 'darby-revisee'];
+        $response = $this->get('/bible/search?' . http_build_query($params));
+        $response->assertStatus(200);
+        $html = $response->response()->getBody();
+        $next = site_url('bible/search') . '?' . http_build_query($query->parameters(2) + ['version' => 'darby-revisee']);
+        $this->assertStringContainsString('rel="next" href="' . esc($next, 'attr') . '"', $html);
+        $this->assertStringContainsString('<option value="relevance" selected>', $html);
+        $this->assertStringContainsString('<details class="search-options" open>', $html);
+        $this->get('/songs/search/hymnes-et-cantiques?query=école&sort=relevance')->assertStatus(422);
+    }
+
+    public function testCopyControlsAndSpellingHelpAreLimitedToAppropriateBibleResults(): void
+    {
+        Database::connect('tests')->table('bible_edition_verses')->where('edition_id', 'darby')
+            ->where('bible_book_id', 1)->where('chapter', 1)->where('verse', 0)
+            ->update(['text' => 'école en-tête']);
+        $body = $this->get('/bible/search?query=école')->response()->getBody();
+        $this->assertSame(4, substr_count($body, 'data-copy-verse'));
+        $this->assertStringContainsString('5 correspondance(s) textuelle(s)', $body);
+        $this->assertStringContainsString('data-copy-edition=', $body);
+        $this->assertStringNotContainsString('data-spelling-query=', $body);
+        $empty = $this->get('/bible/search?query=absentfictif&sort=relevance&book=genese&version=darby-revisee')->response()->getBody();
+        $this->assertStringContainsString('data-spelling-query="absentfictif"', $empty);
+        $url = site_url('bible/search') . '?' . http_build_query([
+            'query' => 'absentfictif', 'mode' => 'and', 'cs' => '', 'as' => '', 'page' => 1,
+            'book' => 'genese', 'sort' => 'relevance', 'version' => 'darby-revisee',
+        ]);
+        $this->assertStringContainsString('data-spelling-url="' . esc($url, 'attr') . '"', $empty);
+        $songs = $this->get('/songs/search/hymnes-et-cantiques?query=école')->response()->getBody();
+        $this->assertStringNotContainsString('data-copy-verse', $songs);
+        $this->assertStringNotContainsString('data-spelling-query=', $songs);
+        $literal = $this->get('/bible/search?query=absentfictif&mode=literal')->response()->getBody();
+        $this->assertStringNotContainsString('data-spelling-query=', $literal);
+    }
+
     public function testNumericSongQueryRedirectsOnlyToExistingSong(): void
     {
         $result = $this->get('/songs/search/hymnes-et-cantiques?query=3');
@@ -601,6 +717,7 @@ final class SearchTest extends CIUnitTestCase
     {
         return array_map(static fn (string $query): array => [$query], [
             'query[]=x', 'mode[]=and', 'page[]=1', 'cs[]=on', 'as=bad', 'more[]=on', 'more=bad',
+            'sort[]=relevance', 'query=mot&sort=unknown', 'query=' . urlencode('amour "vie'),
             'book[]=genese', 'query=mot&book=inconnu', 'query=mot&book=../genese',
             'query=x&mode=bad', 'query=x&page=0', 'query=x&page=-1', 'query=x&page=1000001',
             'query=x&page=1.5', 'query=x&page=99999999999999999',

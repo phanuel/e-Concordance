@@ -397,6 +397,26 @@ button:hover {
     border-left: .2rem solid var(--line);
 }
 
+[data-copy-verse] {
+    display: none;
+}
+
+.can-copy-verses [data-copy-verse] {
+    display: inline-block;
+    margin-bottom: .35rem;
+}
+
+.copy-verse-manual {
+    width: 100%;
+    min-height: 7rem;
+    margin: .5rem 0;
+}
+
+[data-copy-status]:empty,
+[data-spelling-status]:empty {
+    margin: 0;
+}
+
 .search-suggestions {
     position: absolute;
     top: 100%;

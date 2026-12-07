@@ -7,8 +7,6 @@ if (autocompleteInput) {
     const list = form.querySelector('#search-suggestions');
     const status = form.querySelector('#search-suggestions-status');
     const edition = form.elements.namedItem('version');
-    const sources = JSON.parse(autocompleteInput.dataset.autocompleteSources);
-    const vocabularies = new Map();
     let active = -1;
     let suggestions = [];
     let generation = 0;
@@ -50,27 +48,6 @@ if (autocompleteInput) {
         return word;
     }
 
-    async function vocabulary(value) {
-        if (!vocabularies.has(value)) {
-            const url = new URL(`${value}.json`, autocompleteInput.dataset.autocompleteRoot);
-            url.searchParams.set('v', sources[value]);
-            const loading = fetch(url).then(async response => {
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const data = await response.json();
-                if (data.source !== sources[value] || !Array.isArray(data.words)
-                    || !data.words.every(word => typeof word === 'string' && /^[\p{L}\p{M}]{2,80}$/u.test(word))) {
-                    throw new Error('Invalid or outdated Bible vocabulary');
-                }
-                return data.words;
-            }).catch(error => {
-                vocabularies.delete(value);
-                throw error;
-            });
-            vocabularies.set(value, loading);
-        }
-        return vocabularies.get(value);
-    }
-
     function choose(index) {
         const word = currentWord();
         const suggestion = suggestions[index];
@@ -88,7 +65,7 @@ if (autocompleteInput) {
         const version = edition.value;
         status.textContent = 'Chargement des suggestions…';
         try {
-            const words = await vocabulary(version);
+            const words = await loadBibleVocabulary(autocompleteInput, version);
             if (request !== generation || document.activeElement !== autocompleteInput) return;
             const prefix = normalize(word.prefix);
             const seen = new Set();

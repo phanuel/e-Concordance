@@ -3,6 +3,7 @@
 namespace App\Commands;
 
 use App\Libraries\SearchEngine;
+use App\Libraries\BibleWordIndex;
 use App\Libraries\SearchQuery;
 use App\Models\BibleRepository;
 use CodeIgniter\CLI\BaseCommand;
@@ -10,12 +11,13 @@ use CodeIgniter\CLI\CLI;
 use CodeIgniter\Events\Events;
 use Config\BibleEditions;
 use InvalidArgumentException;
+use RuntimeException;
 
 final class BenchmarkBibleSearch extends BaseCommand
 {
     protected $group = 'e-Concordance';
     protected $name = 'bible:search-benchmark';
-    protected $description = 'Measures lexical Bible search with and without the count cache (read-only SQL).';
+    protected $description = 'Compares lexical Bible search with the optional word index and count cache (read-only SQL).';
     protected $usage = 'bible:search-benchmark <edition> <query> [and|literal|verb]';
 
     public function run(array $params): int
@@ -36,24 +38,32 @@ final class BenchmarkBibleSearch extends BaseCommand
                 throw new InvalidArgumentException('Bible edition is not imported.');
             }
             $uncached = new SearchEngine();
-            $cached = new SearchEngine(null, cache());
+            $indexed = new SearchEngine(null, null, new BibleWordIndex());
+            $cached = new SearchEngine(null, cache(), new BibleWordIndex());
             $queries = 0;
             $listener = static function () use (&$queries): void { $queries++; };
             Events::on('DBQuery', $listener);
             try {
-                $measure = static function (SearchEngine $engine, string $label) use ($query, $edition, $metadata, &$queries): array {
+                $expected = null;
+                $measure = static function (SearchEngine $engine, string $label) use ($query, $edition, $metadata, &$queries, &$expected): array {
                     $queries = 0;
                     $start = hrtime(true);
                     for ($sample = 0; $sample < 3; $sample++) {
-                        $engine->search($query, null, $edition, $metadata['source_sha256']);
+                        $result = $engine->search($query, null, $edition, $metadata['source_sha256']);
+                        $expected ??= $result;
+                        if ($result !== $expected) {
+                            throw new RuntimeException('Search paths returned different results, counts or book histograms.');
+                        }
                     }
                     return [$label, number_format((hrtime(true) - $start) / 3000000, 2, '.', ''), $queries / 3];
                 };
                 $rows = [$measure($uncached, 'Sans cache de comptage')];
+                $rows[] = $measure($indexed, 'Index inverse sans cache');
                 $cached->search($query, null, $edition, $metadata['source_sha256']);
                 $rows[] = $measure($cached, 'Comptage en cache');
                 CLI::table($rows, ['Parcours', 'Temps moyen (ms)', 'SQL/recherche']);
-                CLI::write('3 mesures par parcours, moteur PHP/SQL uniquement ; cache de comptage initialise avant le second parcours.');
+                CLI::write('3 mesures par parcours, moteur PHP/SQL uniquement ; cache initialise avant le troisieme parcours.');
+                CLI::write('Premiere page, total et histogramme identiques dans les trois parcours. Index facultatif en mode mots uniquement.');
             } finally {
                 Events::removeListener('DBQuery', $listener);
             }

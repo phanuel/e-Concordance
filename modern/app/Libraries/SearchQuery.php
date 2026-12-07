@@ -13,12 +13,16 @@ final class SearchQuery
         public readonly bool $accentsSensitive,
         public readonly int $page,
         public readonly string $bibleBook = '',
+        public readonly string $sort = 'bible',
     ) {
         if (! mb_check_encoding($text, 'UTF-8') || mb_strlen($text) > 500) {
             throw new InvalidArgumentException('La recherche doit contenir au maximum 500 caractères UTF-8 valides.');
         }
         if (! in_array($mode, ['and', 'literal', 'verb', 'semantic'], true)) {
             throw new InvalidArgumentException('Mode de recherche inconnu.');
+        }
+        if (! in_array($sort, ['bible', 'relevance'], true)) {
+            throw new InvalidArgumentException('Tri de recherche inconnu.');
         }
         if ($page < 1 || $page > 1000000) {
             throw new InvalidArgumentException('Le numéro de page doit être compris entre 1 et 1000000.');
@@ -34,7 +38,7 @@ final class SearchQuery
     /** @param array<string, mixed> $params */
     public static function fromArray(array $params): self
     {
-        foreach (['query', 'mode', 'cs', 'as', 'page', 'more', 'book'] as $key) {
+        foreach (['query', 'mode', 'cs', 'as', 'page', 'more', 'book', 'sort'] as $key) {
             if (isset($params[$key]) && ! is_string($params[$key])) {
                 throw new InvalidArgumentException('Les paramètres de recherche doivent être des valeurs simples.');
             }
@@ -51,7 +55,7 @@ final class SearchQuery
         }
 
         return new self($params['query'] ?? '', $params['mode'] ?? 'and',
-            ($params['cs'] ?? '') === 'on', ($params['as'] ?? '') === 'on', (int) $page, $params['book'] ?? '');
+            ($params['cs'] ?? '') === 'on', ($params['as'] ?? '') === 'on', (int) $page, $params['book'] ?? '', $params['sort'] ?? 'bible');
     }
 
     /** @return array<string, string|int> */
@@ -61,6 +65,7 @@ final class SearchQuery
             'query' => $this->text, 'mode' => $this->mode,
             'cs' => $this->caseSensitive ? 'on' : '',
             'as' => $this->accentsSensitive ? 'on' : '', 'page' => $page,
-        ] + ($this->bibleBook === '' ? [] : ['book' => $this->bibleBook]);
+        ] + ($this->bibleBook === '' ? [] : ['book' => $this->bibleBook])
+            + ($this->sort === 'bible' ? [] : ['sort' => $this->sort]);
     }
 }

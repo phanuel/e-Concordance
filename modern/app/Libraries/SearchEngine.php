@@ -14,7 +14,7 @@ final class SearchEngine
 {
     private BaseConnection $db;
 
-    public function __construct(?BaseConnection $db = null, private ?CacheInterface $cache = null)
+    public function __construct(?BaseConnection $db = null, private ?CacheInterface $cache = null, private ?BibleWordIndex $index = null)
     {
         $this->db = $db ?? Database::connect();
     }
@@ -36,11 +36,7 @@ final class SearchEngine
         $forms = [];
         $accentsSensitive = $query->accentsSensitive;
         if ($words) {
-            $text = str_replace(['.', ',', '!', '?', ':', ';', '(', ')'], '', $text);
-            $terms = preg_split('/\s+/u', trim($text), -1, PREG_SPLIT_NO_EMPTY);
-            if ($terms === false || $terms === [] || count($terms) > 32) {
-                throw new InvalidArgumentException('La recherche par mots doit contenir entre 1 et 32 termes.');
-            }
+            $terms = SearchText::terms($text);
         } else {
             if (trim($text) === '') {
                 throw new InvalidArgumentException('Saisissez un texte à rechercher.');
@@ -91,9 +87,9 @@ final class SearchEngine
         $patterns = [];
         $sqlPatterns = [];
         foreach ($terms as $term) {
-            $patterns[] = $this->pattern($term, $accentsSensitive);
+            $patterns[] = SearchText::pattern($term, $accentsSensitive);
             $sqlTerm = $query->caseSensitive ? $term : mb_strtolower($term, 'UTF-8');
-            $pattern = $this->pattern($sqlTerm, $accentsSensitive);
+            $pattern = SearchText::pattern($sqlTerm, $accentsSensitive);
             $sqlPatterns[] = $pattern;
             $clauses[] = $field . ' REGEXP ?';
             $params[] = $words ? '[[:<:]](' . $pattern . ')[[:>:]]' : $pattern;
@@ -103,6 +99,14 @@ final class SearchEngine
             $params = ['[[:<:]](' . implode('|', $sqlPatterns) . ')[[:>:]]'];
         }
         $where = '(' . implode($query->mode === 'verb' ? ' OR ' : ' AND ', $clauses) . ')';
+        if ($bookName === null && $query->mode === 'and' && $source !== null && $this->index !== null) {
+            $candidates = $this->index->candidates($edition ?? config(BibleEditions::class)->defaultEdition, $source, $terms);
+            if ($candidates !== null) {
+                $where = $candidates === [] ? '0 = 1' : 'CASE WHEN ((bible_book_id * 256 + chapter) * 256 + verse) IN ('
+                    . implode(',', array_fill(0, count($candidates), '?')) . ') THEN ' . $where . ' ELSE 0 END';
+                $params = $candidates === [] ? [] : array_merge($candidates, $params);
+            }
+        }
         if ($bookName !== null) {
             $where .= " AND hymn_book_name = ? AND language_abbreviation = 'FR'";
             $params[] = $bookName;
@@ -147,11 +151,20 @@ final class SearchEngine
             throw new InvalidArgumentException('Cette page de résultats n’existe pas.');
         }
         $order = $bookName === null ? 'global_book_id, chapter, verse, bible_verse_id' : 'song_number, verse, metadata_only';
+        $orderParams = [];
+        if ($bookName === null && $query->sort === 'relevance') {
+            $phrase = $query->mode === 'verb' ? $query->text : implode(' ', $terms);
+            $phrase = $query->caseSensitive ? $phrase : mb_strtolower($phrase);
+            $order = '(' . $field . ' REGEXP ?) DESC, CHAR_LENGTH(text), ' . $order;
+            $orderParams[] = $words ? '[[:<:]](' . SearchText::pattern($phrase, $accentsSensitive) . ')[[:>:]]'
+                : SearchText::pattern($phrase, $accentsSensitive);
+        }
         $results = $this->db->query(
             'SELECT * FROM ' . $table . ' WHERE ' . $where . ' ORDER BY ' . $order
             . ' LIMIT ' . $perPage . ' OFFSET ' . (($query->page - 1) * $perPage),
-            $params,
+            array_merge($params, $orderParams),
         )->getResultArray();
+        usort($patterns, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
         $pattern = '(' . implode('|', $patterns) . ')';
         if ($words) {
             $pattern = '(?<![\p{L}\p{N}_])' . $pattern . '(?![\p{L}\p{N}_])';
@@ -178,27 +191,5 @@ final class SearchEngine
         }
 
         return $html . esc(substr($text, $offset));
-    }
-
-    private function pattern(string $text, bool $accentsSensitive): string
-    {
-        if ($accentsSensitive) {
-            return preg_quote($text, '~');
-        }
-        $groups = ['aáàâäãå', 'eéèêë', 'iíìîï', 'oóòôöõ', 'uúùûü', 'cç', 'nñ', 'yýÿ'];
-        $map = [];
-        foreach ($groups as $group) {
-            foreach ([$group, mb_strtoupper($group, 'UTF-8')] as $characters) {
-                foreach (mb_str_split($characters) as $character) {
-                    $map[$character] = '[' . $characters . ']';
-                }
-            }
-        }
-        $pattern = '';
-        foreach (mb_str_split($text) as $character) {
-            $pattern .= $map[$character] ?? preg_quote($character, '~');
-        }
-
-        return $pattern;
     }
 }

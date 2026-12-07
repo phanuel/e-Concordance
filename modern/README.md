@@ -455,7 +455,13 @@ La route `bible/context/<livre>/<chapitre>/<verset>` ne retourne que cet
 extrait échappé et rejette les passages absents avec une 404.
 
 - Par mots : mots entiers, ordre indifférent, ponctuation courante ignorée.
+  Les guillemets droits regroupent une expression contiguë :
+  `amour "vie éternelle"` exige le mot `amour` et l'expression `vie éternelle`
+  dans le même verset. Les espaces internes et la ponctuation cités sont conservés,
+  les sensibilités choisies restent applicables. Une expression vide ou des
+  guillemets non fermés provoquent une erreur explicite.
 - Chaîne de caractères : portion contiguë de texte.
+  Les guillemets y restent des caractères littéraux.
 - Verbe : un infinitif accentué, puis ses flexions via `verbs_flections_v`.
   Les homographes restent indiscernables ; les flexions conservent leurs accents
   même si l'option d'accentuation insensible est sélectionnée.
@@ -479,6 +485,48 @@ de relâcher explicitement les sensibilités actives, de retirer le filtre
 de livre ou d'utiliser le bouton de recherche par sens. Les liens préservent
 l'édition et les réglages qui ne sont pas explicitement modifiés.
 En mode verbe, les accents restent nécessaires.
+
+L'option **Pertinence textuelle** change uniquement l'ordre des correspondances :
+les termes réunis dans l'ordre saisi passent d'abord, puis les versets les plus
+courts ; les égalités suivent l'ordre biblique. Ce classement simple ne repose
+ni sur une IA ni sur une probabilité. L'ordre biblique reste le défaut.
+Le réglage est conservé dans les filtres et la pagination ; il ne modifie pas
+le classement des suggestions par sens.
+
+Le bouton **Copier le verset** copie le texte, sa référence et le nom/révision de
+l'édition, sans les contrôles ni l'extrait de contexte. Il est disponible pour
+les versets numérotés dans les deux modes, y compris les lots ajoutés par sens.
+Si le navigateur refuse le presse-papiers, un champ sélectionné permet une copie
+manuelle avec un message explicite. Sans JavaScript, les boutons sont masqués
+et le texte reste sélectionnable normalement.
+
+#### Index inversé textuel local
+
+Après chaque import ou mise à jour biblique :
+
+```sh
+php spark bible:word-index darby
+php spark bible:word-index darby-revisee
+```
+
+Les index générés dans `writable/lexical/<édition>/` sont ignorés par Git.
+Les inclure dans le déploiement, sans les exposer sur le Web, ou les construire
+sur l'hébergement. Compter environ **5,2 Mo par édition** (hors allocation du
+système de fichiers), répartis en 256 fragments JSON lus à la demande.
+La construction utilise environ 60 Mo de mémoire sur le corpus complet ;
+ce coût n'est pas payé à chaque recherche. Aucune dépendance ni service ajouté.
+
+L'index fournit des références candidates pour le mode mots, expressions citées
+comprises. Les regex SQL existantes vérifient toujours les correspondances finales :
+casse, accents, limites de mots et ponctuation gardent leurs critères.
+Les références livre/chapitre/verset ne dépendent pas des identifiants SQL d'import.
+Un index absent, de source différente ou en cours de reconstruction laisse
+fonctionner la recherche SQL habituelle. Les fragments incohérents ou corrompus
+déclenchent un avertissement journalisé et ce même repli. Une génération est
+publiée avec son manifeste en dernier et les constructions concurrentes sont
+verrouillées. Une intersection dépassant 2 000 candidats utilise aussi le SQL
+habituel pour éviter de gros paramètres SQL ; ce n'est pas une limite de résultats.
+Les modes chaîne, verbe et par sens ne sont pas accélérés par cet index.
 
 #### Cache de comptage et mesures
 
@@ -507,21 +555,22 @@ php spark bible:search-benchmark darby "amour prochain"
 php spark bible:search-benchmark darby "vie éternelle" literal
 ```
 
-La commande compare trois recherches sans cache de comptage puis trois avec
-le comptage préchargé, affiche le temps moyen du moteur PHP/SQL et le nombre
-de requêtes SQL. Elle utilise/remplace l'entrée de cache de l'édition.
+La commande mesure trois parcours : SQL original, index facultatif sans cache,
+puis index facultatif avec comptage préchargé, avec trois mesures chacun.
+Elle vérifie l'égalité de la première page, du total et de l'histogramme, et
+affiche le temps moyen du moteur PHP/SQL et le nombre de requêtes SQL.
+Elle utilise/remplace l'entrée de cache de l'édition.
 Ce n'est pas une mesure du temps HTTP complet, ni un démarrage à froid de MariaDB.
 Mesures locales indicatives sur les 31 166 versets Darby :
 
-| Recherche | Sans cache de comptage | Comptage en cache | SQL par recherche |
-|---|---:|---:|---:|
-| `abraham` | 740 ms | 370 ms | 2 → 1 |
-| `amour prochain` | 664 ms | 279 ms | 2 → 1 |
-| `vie éternelle` (chaîne) | 153 ms | 70 ms | 2 → 1 |
+| Recherche | SQL original | Index sans cache | Index + comptage en cache | SQL par recherche |
+|---|---:|---:|---:|---:|
+| `abraham` | 722 ms | 152 ms | 73 ms | 2 → 2 → 1 |
+| `amour prochain` | 905 ms | 123 ms | 54 ms | 2 → 2 → 1 |
 
-Ces gains concernent une entrée réutilisée et dépendent de la charge de la machine.
-Les recherches par expression régulière restent présentes pour récupérer les
-versets : ce cache ne remplace pas un futur index inversé.
+Ces gains sont indicatifs et dépendent de la charge de la machine et de la
+sélectivité des mots. La dernière colonne réduit le comptage uniquement pour
+une entrée réutilisée. Les regex restent présentes pour vérifier les candidats.
 
 #### Autocomplétion biblique
 
@@ -546,6 +595,17 @@ Le navigateur charge le vocabulaire à la première saisie utile, le conserve
 pour la page et filtre localement : aucun SQL ni appel IA par frappe.
 L'empreinte de la source versionne l'URL et permet de refuser un vocabulaire
 périmé. Un échec est signalé sans empêcher la recherche manuelle.
+
+Après une recherche par mots sans résultat, **Vouliez-vous dire… ?** peut proposer
+jusqu'à trois corrections d'un seul mot, sans lancer de recherche automatiquement.
+Les mots connus ne sont pas corrigés ; la distance d'édition autorise une faute
+pour 3–5 lettres, deux au-delà, transpositions comprises. Au plus trois mots
+inconnus sont examinés et les mots de plus de 24 lettres sont ignorés.
+Les liens préservent expressions citées, édition, livre, sensibilités et tri.
+Les suggestions sont calculées dans le navigateur, par petits lots, à partir
+du même vocabulaire que l'autocomplétion : un seul chargement partagé par
+édition/source sur la page, aucun SQL ni appel IA supplémentaire.
+Une indisponibilité du vocabulaire est signalée ; la saisie manuelle reste possible.
 
 Les options de casse et d'accents sont indépendantes en mode mots. La combinaison
 casse sensible / accents insensibles du mode chaîne reste rejetée explicitement,

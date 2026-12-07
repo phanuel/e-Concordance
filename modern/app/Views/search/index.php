@@ -28,7 +28,7 @@ $this->setData(['title' => $title]);
     </div>
     <?php if ($book === null): ?>
         <?php $advancedOptions = $error !== null || $edition !== config(\Config\BibleEditions::class)->defaultEdition
-            || ($query !== null && ($query->mode !== 'and' || $query->caseSensitive || $query->accentsSensitive || $query->bibleBook !== '')); ?>
+            || ($query !== null && ($query->mode !== 'and' || $query->caseSensitive || $query->accentsSensitive || $query->bibleBook !== '' || $query->sort !== 'bible')); ?>
         <details class="search-options" <?= $advancedOptions ? 'open' : '' ?>>
             <summary>Options avancées<?= $advancedOptions ? ' — actives' : '' ?></summary>
             <div class="search-options-fields">
@@ -59,14 +59,23 @@ $this->setData(['title' => $title]);
     <label><input type="checkbox" name="cs" value="on" <?= $query?->caseSensitive ? 'checked' : '' ?>> Sensible à la casse</label>
     <label><input type="checkbox" name="as" value="on" <?= $query?->accentsSensitive ? 'checked' : '' ?>> Sensible aux accents</label>
     <?php if ($book === null): ?>
+                <label>Ordre des résultats textuels
+                    <select name="sort">
+                        <option value="bible" <?= ($query?->sort ?? 'bible') === 'bible' ? 'selected' : '' ?>>Ordre biblique</option>
+                        <option value="relevance" <?= $query?->sort === 'relevance' ? 'selected' : '' ?>>Pertinence textuelle</option>
+                    </select>
+                </label>
             </div>
         </details>
     <?php endif ?>
     <button type="submit">Rechercher</button>
 </form>
 <?php if ($book === null): ?>
+    <script src="<?= esc(base_url('js/bible-vocabulary.js'), 'attr') ?>" defer></script>
     <script src="<?= esc(base_url('js/search-autocomplete.js'), 'attr') ?>" defer></script>
     <script src="<?= esc(base_url('js/search-context.js'), 'attr') ?>" defer></script>
+    <script src="<?= esc(base_url('js/search-spelling.js'), 'attr') ?>" defer></script>
+    <script src="<?= esc(base_url('js/search-copy.js'), 'attr') ?>" defer></script>
 <?php endif ?>
 <?php if ($error !== null): ?>
     <p role="alert"><?= esc($error) ?></p>
@@ -80,7 +89,8 @@ $this->setData(['title' => $title]);
     </p>
 <?php endif ?>
 <?php if ($result !== null): ?>
-    <div class="search-results <?= $query->mode === 'semantic' ? 'search-results--semantic' : 'search-results--textual' ?>" <?= $query->mode === 'semantic' ? 'data-semantic-results' : '' ?>>
+    <div class="search-results <?= $query->mode === 'semantic' ? 'search-results--semantic' : 'search-results--textual' ?>" <?= $query->mode === 'semantic' ? 'data-semantic-results' : '' ?>
+        <?php if ($book === null): ?>data-copy-edition="<?= esc($editionInfo['name'] . ' — ' . $editionInfo['revision'], 'attr') ?>"<?php endif ?>>
     <header class="search-result-heading">
     <p class="search-result-label"><?= $query->mode === 'semantic' ? 'Recherche par sens' : 'Recherche textuelle' ?></p>
     <h2><?= $query->mode === 'semantic' ? 'Suggestions par sens' : $result['count'] . ' correspondance(s) textuelle(s)' ?> pour <?= esc($query->text) ?></h2>
@@ -91,6 +101,11 @@ $this->setData(['title' => $title]);
     <?php else: ?>
         <p>Correspondances trouvées dans le texte selon le mode et les options choisis.
             Les éléments correspondants sont surlignés.</p>
+        <?php if ($book === null && $query->sort === 'relevance'): ?>
+            <p>Tri par pertinence textuelle : les termes réunis dans l’ordre saisi d’abord,
+                puis les versets les plus courts. Les égalités suivent l’ordre biblique.
+                Ce tri ne change pas les correspondances et n’utilise pas d’IA.</p>
+        <?php endif ?>
     <?php endif ?>
     </header>
     <?php if (($filteredBook ?? null) !== null): ?>
@@ -137,6 +152,13 @@ $this->setData(['title' => $title]);
             : 'Aucun résultat avec ces options.' ?></p>
         <?php if ($book === null && $query->mode !== 'semantic'): ?>
             <div class="search-empty-help">
+                <?php if ($query->mode === 'and'): ?>
+                    <div data-spelling data-spelling-query="<?= esc($query->text, 'attr') ?>"
+                        data-spelling-version="<?= esc($edition, 'attr') ?>"
+                        data-spelling-url="<?= esc(site_url($path) . '?' . http_build_query($query->parameters(1) + ['version' => $edition]), 'attr') ?>">
+                        <p data-spelling-status role="status" aria-live="polite"></p>
+                    </div>
+                <?php endif ?>
                 <p>Vérifiez l’orthographe ou essayez moins de mots.
                     En recherche par mots, tous les mots doivent se trouver dans le même verset.</p>
                 <?php if ($query->caseSensitive || ($query->accentsSensitive && $query->mode !== 'verb')): ?>
@@ -167,11 +189,14 @@ $this->setData(['title' => $title]);
                     : 'Cantique ' . $row['song_number'] . ', ' . ((int) $row['metadata_only'] === 1
                         ? 'référence uniquement' : ((int) $row['verse'] === 0 ? 'refrain' : 'strophe ' . $row['verse']));
                 ?>
-                <li>
-                    <a href="<?= esc($book === null ? BibleRepository::url($url, $edition) : site_url($url), 'attr') ?>"><?= esc($reference) ?></a>
+                <li <?= $book === null && (int) $row['verse'] > 0 ? 'data-copy-result' : '' ?>>
+                    <a data-result-reference href="<?= esc($book === null ? BibleRepository::url($url, $edition) : site_url($url), 'attr') ?>"><?= esc($reference) ?></a>
                     <p class="metadata"><?= $query->mode === 'semantic'
                         ? esc($row['text']) : SearchEngine::highlight($row['text'], $result['pattern']) ?></p>
                     <?php if ($book === null && (int) $row['verse'] > 0): ?>
+                        <button class="copy-verse" type="button" data-copy-verse aria-label="<?= esc('Copier ' . $reference, 'attr') ?>">Copier le verset</button>
+                        <p data-copy-status role="status" aria-live="polite"></p>
+                        <textarea class="copy-verse-manual" data-copy-manual readonly hidden aria-label="Verset à copier manuellement"></textarea>
                         <details class="search-context" data-search-context
                             data-context-url="<?= esc(BibleRepository::url('bible/context/' . $row['book_identifier']
                                 . '/' . (int) $row['chapter'] . '/' . (int) $row['verse'], $edition), 'attr') ?>">
@@ -220,7 +245,9 @@ $this->setData(['title' => $title]);
     <h2>Modes de recherche</h2>
     <h3>Recherche textuelle : retrouver les mots</h3>
     <p>Par mots : tous les mots entiers doivent se trouver dans le même verset ou la même strophe, dans un ordre quelconque.
-        La ponctuation courante est ignorée. Maximum : 32 termes.</p>
+        La ponctuation courante est ignorée. Maximum : 32 termes ou expressions.
+        Les guillemets droits conservent une expression exacte : <code>amour "vie éternelle"</code>.
+        L’expression doit être contiguë, avec les espaces et la ponctuation saisis.</p>
     <p>Chaîne de caractères : recherche une portion de texte contiguë. Les caractères %, _ et les opérateurs de
         regex sont traités comme du texte, pas comme des jokers.</p>
     <p>Verbe : saisir un seul infinitif avec ses accents. Les flexions proviennent du dictionnaire existant.</p>

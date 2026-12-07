@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Libraries\SearchEngine;
 use App\Libraries\BibleReference;
+use App\Libraries\BibleWordIndex;
 use App\Libraries\SearchQuery;
 use App\Libraries\SemanticSearch;
 use App\Libraries\SemanticSearchException;
@@ -56,6 +57,9 @@ final class Search extends BaseController
             if ($book !== null && $query->mode === 'semantic') {
                 throw new InvalidArgumentException('La recherche par sens est réservée à la Bible.');
             }
+            if ($book !== null && $query->sort !== 'bible') {
+                throw new InvalidArgumentException('Le tri par pertinence est réservé à la Bible.');
+            }
             if ($query->bibleBook !== '') {
                 $filteredBook = array_values(array_filter($bibleBooks,
                     static fn (array $row): bool => $row['identifier'] === $query->bibleBook))[0] ?? null;
@@ -86,7 +90,7 @@ final class Search extends BaseController
                 }
                 $result = $query->mode === 'semantic'
                     ? (new SemanticSearch())->search($query, $edition, $editionInfo['source_sha256'])
-                    : (new SearchEngine(null, cache()))->search($query, $book['name'] ?? null, $edition, $editionInfo['source_sha256'] ?? null);
+                    : (new SearchEngine(null, cache(), new BibleWordIndex()))->search($query, $book['name'] ?? null, $edition, $editionInfo['source_sha256'] ?? null);
             }
         } catch (InvalidArgumentException $exception) {
             $status = 422;
