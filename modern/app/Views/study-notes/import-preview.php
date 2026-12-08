@@ -2,9 +2,9 @@
 <?= $this->section('content') ?>
 <p><a href="<?= esc(site_url('notes'), 'attr') ?>">← Mon carnet</a></p>
 <h1>Vérifier l’import</h1>
-<p>Confirmez l’import dans les 15 minutes. Aucune note n’a encore été modifiée.</p>
+<p>Confirmez l’import dans les 15 minutes. Votre carnet n’a pas encore été modifié.</p>
 <dl class="import-summary">
-    <dt>Nouvelles notes</dt><dd><?= (int) $counts['new'] ?></dd>
+    <dt>Nouveaux éléments</dt><dd><?= (int) $counts['new'] ?></dd>
     <dt>Déjà identiques</dt><dd><?= (int) $counts['identical'] ?></dd>
     <dt>En conflit ou dans la corbeille</dt><dd><?= (int) $counts['conflict'] ?></dd>
     <dt>Références sans texte disponible ici</dt><dd><?= (int) $counts['unavailable'] ?></dd>
@@ -17,10 +17,10 @@
     <ul class="study-index">
     <?php foreach (array_slice($preview, 0, 40) as $note): ?>
         <li>
-            <strong><?= esc($note['title']) ?></strong>
+            <strong><?= $note['kind'] === 'highlight' ? 'Stabilo · ' : '' ?><?= esc(study_label($note)) ?></strong>
             <span class="study-count">
                 <?= match ($note['status']) {
-                    'new' => 'Nouvelle note',
+                    'new' => 'À ajouter',
                     'identical' => 'Déjà présente à l’identique',
                     'trashed' => 'Dans la corbeille : restaurer uniquement en choisissant le remplacement',
                     default => 'Conflit : le carnet contient déjà une version différente',

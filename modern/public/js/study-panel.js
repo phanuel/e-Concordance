@@ -1,3 +1,5 @@
+import { appendPassage, samePassage, studyRequest } from './study-request.js';
+
 (() => {
     const panel = document.querySelector('#study-panel');
     if (!panel) return;
@@ -5,7 +7,6 @@
     const base = shell.querySelector('.chapter').dataset.notesUrl;
     const form = panel.querySelector('#study-editor');
     const fields = form.querySelector('fieldset');
-    const csrf = form.querySelector('input[type="hidden"]');
     const heading = panel.querySelector('#panel-heading');
     const preview = panel.querySelector('#study-preview');
     const choices = panel.querySelector('#study-choices');
@@ -33,8 +34,8 @@
         shell.classList.add('with-note');
         shell.dispatchEvent(new CustomEvent('study:position', { detail: { anchor } }));
     };
-    const close = () => {
-        if (!canSwitch()) return;
+    const close = (restoreFocus = true) => {
+        if (!canSwitch()) return false;
         sequence++;
         setDirty(false);
         panel.hidden = true;
@@ -44,7 +45,8 @@
         note = null;
         passages = [];
         markActive('');
-        requestAnimationFrame(() => (opener?.isConnected ? opener : document.querySelector('#annotate-selection'))?.focus({ preventScroll: true }));
+        if (restoreFocus) requestAnimationFrame(() => (opener?.isConnected ? opener : document.querySelector('#annotate-selection'))?.focus({ preventScroll: true }));
+        return true;
     };
     const showRefs = () => {
         const list = refs.querySelector('ol');
@@ -76,7 +78,7 @@
         edit.disabled = trash.disabled = false;
         form.hidden = !editing;
         preview.hidden = editing;
-        heading.textContent = item.uuid ? item.title : item.kind === 'topic' ? 'Nouveau sujet' : 'Nouvelle note';
+        heading.textContent = item.uuid ? item.label : item.kind === 'topic' ? 'Nouveau sujet' : 'Nouvelle note';
         form.elements.title.value = item.title;
         form.elements.body.value = item.body;
         form.elements.kind.value = item.kind;
@@ -86,24 +88,7 @@
         status.textContent = '';
         showRefs();
         panel.scrollTop = 0;
-        (editing ? (item.uuid ? form.elements.body : form.elements.title) : heading).focus({ preventScroll: true });
-    };
-    const request = async (url, options = {}) => {
-        let response;
-        try {
-            response = await fetch(url, { ...options, credentials: 'same-origin', cache: 'no-store',
-                headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-Study-Owner': shell.querySelector('#reader-page').dataset.owner,
-                    Accept: 'application/json' } });
-        } catch { throw new Error('Connexion impossible. Votre saisie reste dans le volet.'); }
-        if (response.redirected || response.status === 401) throw new Error('Session expirée. Reconnectez-vous dans un autre onglet avant de réessayer.');
-        if (response.status === 403) throw new Error('La demande a expiré. Gardez une copie de votre saisie avant de recharger.');
-        if (response.status === 409) throw new Error('Le compte connecté a changé. Revenez au compte initial avant de réessayer.');
-        if (response.status === 404) throw new Error('Cette note n’est plus disponible dans votre carnet.');
-        if (!response.headers.get('Content-Type')?.includes('application/json')) throw new Error('Le serveur n’a pas pu traiter la demande.');
-        const result = await response.json();
-        if (result.csrf) csrf.value = result.csrf;
-        if (!response.ok) throw new Error(result.errors?.join(' ') || 'La demande a échoué.');
-        return result;
+        (editing ? form.elements.body : heading).focus({ preventScroll: true });
     };
     const open = async ({ uuid, choices: matches, passage, anchor, trigger, editing = false }) => {
         const id = ++sequence;
@@ -118,8 +103,12 @@
             edit.disabled = trash.disabled = true;
             status.textContent = 'Chargement de la note…';
             try {
-                const { note: item } = await request(`${base}/${encodeURIComponent(uuid)}`);
-                if (id === sequence) showNote(item, editing);
+                const { note: item } = await studyRequest(`${base}/${encodeURIComponent(uuid)}`);
+                if (id !== sequence) return;
+                if (item.kind === 'highlight') {
+                    close(false);
+                    document.querySelector('#study-selection-status').textContent = 'Ce passage est surligné au stabilo.';
+                } else showNote(item, editing);
             } catch (error) {
                 if (id === sequence) status.textContent = error.message;
             } finally {
@@ -148,17 +137,30 @@
         }
     };
     document.addEventListener('study:open', (event) => {
+        const { toggle, uuid, choices: matches, anchor } = event.detail;
+        if (toggle && !panel.hidden && ((uuid && panel.dataset.activeNote === uuid)
+            || matches?.some((item) => item.uuid === panel.dataset.activeNote) || (!choices.hidden && anchor === opener))) {
+            if (!close(false)) event.preventDefault();
+            return;
+        }
         if (!canSwitch()) { event.preventDefault(); return; }
         open(event.detail);
     });
+    document.addEventListener('click', (event) => {
+        const target = event.target;
+        if (panel.hidden || panel.contains(target) || target.closest('[data-note-ids], .margin-note button, #annotate-selection, #new-study-topic, #reader-topic, #finish-extended-selection')) return;
+        // Selecting a reference or navigating the reader must not abandon an open editor.
+        if (!form.hidden && (target.closest('#reader-jump, .edition-picker, .reader-toolbar a, .page-pager, .number-picker, .verse-number')
+            || (target.closest('.chapter') && !getSelection().isCollapsed))) return;
+        if (!close(false)) { event.preventDefault(); event.stopPropagation(); }
+    }, true);
     edit.addEventListener('click', () => showNote(note, true));
     trash.addEventListener('click', async () => {
         if (saving || !window.confirm('Déplacer cette note dans la corbeille ?')) return;
         const data = new FormData();
-        data.set(csrf.name, csrf.value);
         saving = edit.disabled = trash.disabled = true;
         try {
-            const result = await request(`${base}/${note.uuid}/delete`, { method: 'POST', body: data });
+            const result = await studyRequest(`${base}/${note.uuid}/delete`, data);
             if (!result.deleted) throw new Error('La note n’a pas été déplacée.');
             document.querySelector('.chapter').dispatchEvent(new CustomEvent('study:removed', { detail: note.uuid }));
             saving = false;
@@ -167,7 +169,7 @@
         } catch (error) { status.textContent = error.message; }
         finally { saving = edit.disabled = trash.disabled = false; }
     });
-    panel.querySelector('#close-study-note').addEventListener('click', close);
+    panel.querySelector('#close-study-note').addEventListener('click', () => close());
     panel.querySelector('#cancel-note-edit').addEventListener('click', () => {
         if (!note.uuid) close();
         else if (canSwitch()) showNote(note, false);
@@ -176,8 +178,7 @@
     addPassage.addEventListener('click', () => document.querySelector('.chapter').dispatchEvent(new Event('study:attach')));
     document.addEventListener('study:append', ({ detail: p }) => {
         if (!p) { status.textContent = 'Sélectionnez le passage dans le texte, puis cliquez sur Ajouter.'; return; }
-        const keys = ['edition_id', 'book_identifier', 'chapter', 'end_chapter', 'start_verse', 'end_verse', 'start_offset', 'end_offset'];
-        if (passages.some((old) => keys.every((key) => old[key] === p[key]))) {
+        if (passages.some((old) => samePassage(old, p))) {
             status.textContent = 'Ce passage est déjà lié à ce sujet.'; return;
         }
         passages.push(p);
@@ -190,16 +191,11 @@
         if (saving || fields.disabled) return;
         const data = new FormData(form);
         if (note.uuid) data.set('passages', JSON.stringify(passages));
-        else if (passages.length) {
-            const p = passages[0];
-            data.set('edition', p.edition_id);
-            data.set('book', p.book_identifier);
-            for (const key of ['chapter', 'end_chapter', 'start_verse', 'end_verse', 'start_offset', 'end_offset', 'excerpt']) data.set(key, p[key]);
-        }
+        else if (passages.length) appendPassage(data, passages[0]);
         fields.disabled = saving = true;
         status.textContent = 'Enregistrement…';
         try {
-            const { note: saved } = await request(note.uuid ? `${base}/${note.uuid}/save` : form.action, { method: 'POST', body: data });
+            const { note: saved } = await studyRequest(note.uuid ? `${base}/${note.uuid}/save` : form.action, data);
             showNote(saved, false);
             document.querySelector('.chapter').dispatchEvent(new CustomEvent('study:saved', { detail: saved }));
             status.textContent = 'Enregistré.';

@@ -38,6 +38,7 @@ $pager = [
         <?php if ($pager['nextUrl'] !== null): ?><a href="<?= esc($pager['nextUrl'], 'attr') ?>" aria-label="Chapitre suivant">→</a><?php endif ?>
         <?php if ($isLoggedIn): ?>
             <button type="button" id="annotate-selection">Annoter</button>
+            <button type="button" id="highlight-selection" title="Surligner la sélection sans écrire de note">Stabilo</button>
             <details class="reader-options">
                 <summary>Notes</summary>
                 <div>
@@ -45,12 +46,13 @@ $pager = [
                     <label>Sujets récents
                         <select id="reader-topic"><option value="">Ouvrir un sujet…</option>
                         <?php foreach ($topics as $topic): ?>
-                            <option value="<?= esc($topic['note_uuid'], 'attr') ?>"><?= esc($topic['title']) ?></option>
+                            <option value="<?= esc($topic['note_uuid'], 'attr') ?>"><?= esc(study_label($topic)) ?></option>
                         <?php endforeach ?>
                         </select>
                     </label>
                     <button type="button" id="start-extended-selection">Marquer le début d’un passage étendu</button>
                     <button type="button" id="finish-extended-selection" hidden>Terminer la sélection ici</button>
+                    <button type="button" id="highlight-extended-selection" hidden>Surligner jusqu’ici</button>
                     <button type="button" id="cancel-extended-selection" hidden>Annuler le passage étendu</button>
                     <a href="<?= esc(site_url('notes'), 'attr') ?>">Index du carnet</a>
                 </div>
@@ -108,7 +110,7 @@ $pager = [
 </section>
 <script src="<?= esc(base_url('js/bible-reading.js'), 'attr') ?>" defer></script>
 <?php if ($isLoggedIn): ?>
-    <script src="<?= esc(base_url('js/study-panel.js'), 'attr') ?>" defer></script>
+    <script type="module" src="<?= esc(base_url('js/study-panel.js'), 'attr') ?>"></script>
     <script type="module" src="<?= esc(base_url('js/study-notes.js'), 'attr') ?>"></script>
 <?php endif ?>
 <?= $this->endSection() ?>

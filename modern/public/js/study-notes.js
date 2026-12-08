@@ -1,4 +1,5 @@
 import { createStudyMargin } from './study-margin.js';
+import { appendPassage, samePassage, studyRequest } from './study-request.js';
 
 (() => {
     const margin = createStudyMargin(document.querySelector('#study-margin'));
@@ -14,10 +15,13 @@ import { createStudyMargin } from './study-margin.js';
         const menu = page.querySelector('.reader-options');
         const topics = page.querySelector('#reader-topic');
         const finish = page.querySelector('#finish-extended-selection');
+        const stabilo = page.querySelector('#highlight-selection');
+        const finishHighlight = page.querySelector('#highlight-extended-selection');
         const cancel = page.querySelector('#cancel-extended-selection');
         const edition = chapter.dataset.edition;
         const book = chapter.dataset.book;
         const number = Number(chapter.dataset.chapter);
+        let annotations = JSON.parse(data.textContent);
         const spans = new Map();
         for (const span of chapter.querySelectorAll('[data-verse]')) {
             const verse = Number(span.dataset.verse);
@@ -73,6 +77,31 @@ import { createStudyMargin } from './study-margin.js';
             if (passage) open({ passage, anchor: spans.get(passage.start_verse)[0] });
             else status.textContent = 'Sélectionnez le texte à annoter dans ce chapitre.';
         });
+        const highlight = async (passage) => {
+            if (!passage) {
+                status.textContent = 'Sélectionnez le texte à passer au stabilo.';
+                return false;
+            }
+            if (annotations.some((a) => a.kind === 'highlight' && samePassage(a, passage))) {
+                status.textContent = 'Ce passage est déjà surligné.';
+                return false;
+            }
+            const form = new FormData();
+            form.set('kind', 'highlight');
+            appendPassage(form, passage);
+            stabilo.disabled = finishHighlight.disabled = true;
+            status.textContent = 'Enregistrement du surlignage…';
+            try {
+                const { note } = await studyRequest(`${chapter.dataset.notesUrl}/create`, form);
+                document.querySelector('.chapter').dispatchEvent(new CustomEvent('study:saved', { detail: note }));
+                document.querySelector('#study-selection-status').textContent = 'Passage surligné.';
+                return true;
+            } catch (error) {
+                document.querySelector('#study-selection-status').textContent = error.message;
+                return false;
+            } finally { stabilo.disabled = finishHighlight.disabled = false; }
+        };
+        stabilo.addEventListener('click', () => highlight(selected()));
         page.querySelector('#new-study-topic').addEventListener('click', () => open({ topic: true }));
         topics.addEventListener('change', () => {
             if (topics.value) open({ uuid: topics.value });
@@ -87,16 +116,16 @@ import { createStudyMargin } from './study-margin.js';
         } catch { status.textContent = 'Le début du passage étendu ne peut pas être récupéré.'; }
         const displayRange = () => {
             cancel.hidden = !pending;
-            finish.hidden = !pending || pending.edition_id !== edition || pending.book_identifier !== book || number < pending.chapter;
+            finish.hidden = finishHighlight.hidden = !pending || pending.edition_id !== edition || pending.book_identifier !== book || number < pending.chapter;
             if (pending) status.textContent = `Début : ${pending.book_name} ${pending.chapter}:${pending.start_verse}. Sélectionnez la fin, puis Notes → Terminer.`;
         };
         displayRange();
-        const clearRange = () => {
+        const clearRange = (message = '') => {
             try { sessionStorage.removeItem(key); }
             catch { status.textContent = 'Impossible d’effacer le début enregistré dans cet onglet.'; return; }
             pending = null;
             displayRange();
-            status.textContent = '';
+            status.textContent = message;
         };
         page.querySelector('#start-extended-selection').addEventListener('click', () => {
             const passage = selected();
@@ -107,18 +136,22 @@ import { createStudyMargin } from './study-margin.js';
             menu.open = false;
             displayRange();
         });
-        finish.addEventListener('click', () => {
+        const finishRange = async (asHighlight) => {
             const end = selected();
             if (!end || !pending || (number === pending.chapter && (end.end_verse < pending.start_verse
                 || (end.end_verse === pending.start_verse && end.end_offset <= pending.start_offset)))) {
                 status.textContent = 'Sélectionnez une fin située après le début du passage.'; return;
             }
-            if (open({ passage: { ...pending, end_chapter: number, end_verse: end.end_verse, end_offset: end.end_offset,
-                excerpt: Array.from(`${pending.excerpt} … ${end.excerpt}`).slice(0, 20000).join('') } })) clearRange();
-        });
-        cancel.addEventListener('click', clearRange);
-
-        let annotations = JSON.parse(data.textContent);
+            const passage = { ...pending, end_chapter: number, end_verse: end.end_verse, end_offset: end.end_offset,
+                excerpt: Array.from(`${pending.excerpt} … ${end.excerpt}`).slice(0, 20000).join('') };
+            menu.open = false;
+            if (asHighlight) {
+                if (await highlight(passage)) clearRange('Passage surligné.');
+            } else if (open({ passage })) clearRange();
+        };
+        finish.addEventListener('click', () => finishRange(false));
+        finishHighlight.addEventListener('click', () => finishRange(true));
+        cancel.addEventListener('click', () => clearRange());
         const markActive = () => {
             const active = document.querySelector('#study-panel').dataset.activeNote;
             for (const mark of chapter.querySelectorAll('[data-note-ids]')) {
@@ -141,7 +174,7 @@ import { createStudyMargin } from './study-margin.js';
                     const end = lastChapter && verse === Number(item.end_verse) ? Number(item.end_offset) : length;
                     if (start >= end || end > length) continue;
                     if (!byVerse.has(verse)) byVerse.set(verse, []);
-                    byVerse.get(verse).push({ start, end, uuid: item.note_uuid, title: item.title, item });
+                    byVerse.get(verse).push({ start, end, item });
                 }
             }
             for (const [verse, parts] of spans) {
@@ -151,7 +184,7 @@ import { createStudyMargin } from './study-margin.js';
                     const text = span.textContent;
                     const base = position;
                     position += text.length;
-                    if (!ranges.length && !span.querySelector('.study-annotation')) continue;
+                    if (!ranges.length && !span.querySelector('.study-annotation, .study-highlight')) continue;
                     const boundaries = new Set([0, text.length]);
                     for (const r of ranges) for (const value of [r.start, r.end]) {
                         if (base < value && value < position) boundaries.add(value - base);
@@ -161,19 +194,23 @@ import { createStudyMargin } from './study-margin.js';
                     for (let i = 1; i < points.length; i++) {
                         const from = points[i - 1], to = points[i];
                         const active = ranges.filter((r) => r.start < base + to && r.end > base + from);
-                        const ids = [...new Set(active.map((r) => r.uuid))];
                         const content = text.slice(from, to);
-                        if (!ids.length) { fragment.append(content); continue; }
-                        const mark = document.createElement(ids.length === 1 ? 'a' : 'button');
-                        mark.className = 'study-annotation';
-                        if (ids.length === 1) mark.href = `${chapter.dataset.notesUrl}/${ids[0]}`;
-                        else { mark.type = 'button'; mark.classList.add('study-annotation-overlap'); }
-                        mark.setAttribute('aria-controls', 'study-panel');
-                        mark.dataset.noteIds = ids.join(',');
-                        mark.title = ids.length === 1 ? `Ouvrir : ${active[0].title}` : `Choisir parmi ${ids.length} annotations`;
+                        if (!active.length) { fragment.append(content); continue; }
+                        const notes = active.filter(({ item }) => item.kind !== 'highlight');
+                        const ids = [...new Set(notes.map(({ item }) => item.note_uuid))];
+                        const mark = document.createElement(!ids.length ? 'mark' : ids.length === 1 ? 'a' : 'button');
+                        if (notes.length !== active.length) mark.classList.add('study-highlight');
+                        if (ids.length) {
+                            mark.classList.add('study-annotation');
+                            if (ids.length === 1) mark.href = `${chapter.dataset.notesUrl}/${ids[0]}`;
+                            else { mark.type = 'button'; mark.classList.add('study-annotation-overlap'); }
+                            mark.setAttribute('aria-controls', 'study-panel');
+                            mark.dataset.noteIds = ids.join(',');
+                            mark.title = ids.length === 1 ? `Ouvrir : ${notes[0].item.label}` : `Choisir parmi ${ids.length} annotations`;
+                        }
                         mark.textContent = content;
                         fragment.append(mark);
-                        for (const { item } of active) {
+                        for (const { item } of notes) {
                             if (!anchors.has(item)) anchors.set(item, { anchor: mark, verse });
                         }
                     }
@@ -190,17 +227,17 @@ import { createStudyMargin } from './study-margin.js';
             event.preventDefault();
             if (read()) return;
             const ids = mark.dataset.noteIds.split(',');
-            if (ids.length === 1) open({ uuid: ids[0], anchor: mark });
-            else open({ choices: ids.map((uuid) => ({ uuid, title: annotations.find((a) => a.note_uuid === uuid).title })), anchor: mark });
+            if (ids.length === 1) open({ uuid: ids[0], anchor: mark, toggle: true });
+            else open({ choices: ids.map((uuid) => ({ uuid, title: annotations.find((a) => a.note_uuid === uuid).label })), anchor: mark, toggle: true });
         });
         chapter.addEventListener('study:saved', ({ detail: note }) => {
             const preview = Array.from(note.body).slice(0, 241).join('');
             annotations = annotations.filter((a) => a.note_uuid !== note.uuid)
-                .concat(note.passages.map((p) => ({ ...p, note_uuid: note.uuid, kind: note.kind, title: note.title, preview })));
+                .concat(note.passages.map((p) => ({ ...p, note_uuid: note.uuid, kind: note.kind, title: note.title, label: note.label, preview })));
             if (note.kind === 'topic') {
                 const option = [...topics.options].find((o) => o.value === note.uuid);
-                if (option) option.textContent = note.title;
-                else topics.add(new Option(note.title, note.uuid), 1);
+                if (option) option.textContent = note.label;
+                else topics.add(new Option(note.label, note.uuid), 1);
             }
             render();
         });

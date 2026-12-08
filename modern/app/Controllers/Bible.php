@@ -10,6 +10,8 @@ use CodeIgniter\HTTP\ResponseInterface;
 
 final class Bible extends BaseController
 {
+    protected $helpers = ['study'];
+
     public function index(): ResponseInterface
     {
         $edition = BibleRepository::selected($this->request->getGet('version'));
@@ -85,6 +87,9 @@ final class Bible extends BaseController
         if ($isLoggedIn) {
             $studyNotes = new StudyNoteRepository();
             $annotations = $studyNotes->forChapter((int) $studyUserId, $edition, $identifier, $chapterNumber);
+            foreach ($annotations as $i => $entry) {
+                $annotations[$i]['label'] = study_label($entry);
+            }
             $topics = $studyNotes->topics((int) $studyUserId);
         }
         return $this->response

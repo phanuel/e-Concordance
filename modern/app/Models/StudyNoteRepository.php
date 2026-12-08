@@ -57,7 +57,7 @@ final class StudyNoteRepository
     /** @return list<array<string, string>> */
     public function topics(int $userId): array
     {
-        return $this->db->table('study_notes')->select('note_uuid, title')
+        return $this->db->table('study_notes')->select('note_uuid, kind, title')->select('LEFT(body, 241) AS preview', false)
             ->where('user_id', $userId)->where('kind', 'topic')->where('deleted_at', null)
             ->orderBy('updated_at', 'DESC')
             ->limit(100)

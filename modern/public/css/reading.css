@@ -897,6 +897,9 @@ main:has(#reader-shell) { width: min(96%, 96rem); }
     cursor: pointer;
 }
 
+.chapter .study-highlight { background-color: #ffea77; color: inherit; }
+#highlight-selection { color: #413700; background: #ffea77; border-color: #aa902d; }
+
 .dialog-actions {
     display: flex;
     flex-wrap: wrap;

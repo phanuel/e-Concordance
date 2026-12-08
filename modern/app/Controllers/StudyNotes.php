@@ -11,6 +11,8 @@ use JsonException;
 
 final class StudyNotes extends BaseController
 {
+    protected $helpers = ['study'];
+
     /** @var array<string, array<string, mixed>|null> */
     private array $bookValidationCache = [];
 
@@ -55,15 +57,16 @@ final class StudyNotes extends BaseController
             throw PageNotFoundException::forPageNotFound();
         }
         $note['passages'] = $this->withBookNames([['passages' => $note['passages']]])[0]['passages'];
-        return $this->page('study-notes/edit', ['note' => $note, 'errors' => []], $note['title']);
+        return $this->page('study-notes/edit', ['note' => $note, 'errors' => []], study_label($note));
     }
 
     public function create(): ResponseInterface
     {
         $kindInput = $this->request->getPost('kind');
         $kind = is_string($kindInput) ? $kindInput : '';
-        $title = $this->stringPost('title');
-        $body = $this->stringPost('body');
+        $errors = [];
+        $title = $this->stringPost('title', $errors);
+        $body = $this->stringPost('body', $errors);
         try {
             $selectedPassage = $this->postPassage();
         } catch (InvalidArgumentException $exception) {
@@ -73,7 +76,7 @@ final class StudyNotes extends BaseController
             ], 'Nouvelle note', 422);
         }
         $passages = $selectedPassage === null ? [] : [$selectedPassage];
-        $errors = $this->validateNote($kind, $title, $body, $passages, $kind === 'passage');
+        $errors = array_merge($errors, $this->validateNote($kind, $title, $body, $passages));
         if ($errors !== []) {
             return $this->page('study-notes/edit', [
                 'note' => ['note_uuid' => '', 'kind' => $kind, 'title' => $title, 'body' => $body, 'passages' => $passages],
@@ -96,8 +99,9 @@ final class StudyNotes extends BaseController
         }
         $kindInput = $this->request->getPost('kind');
         $kind = is_string($kindInput) ? $kindInput : '';
-        $title = $this->stringPost('title');
-        $body = $this->stringPost('body');
+        $errors = [];
+        $title = $this->stringPost('title', $errors);
+        $body = $this->stringPost('body', $errors);
         $rawPassages = $this->request->getPost('passages');
         $passages = [];
         $passageError = ! is_string($rawPassages);
@@ -119,7 +123,10 @@ final class StudyNotes extends BaseController
             $passageError = true;
             $passages = [];
         }
-        $errors = $this->validateNote($kind, $title, $body, $passages, $kind === 'passage');
+        $errors = array_merge($errors, $this->validateNote($kind, $title, $body, $passages));
+        if (($kind === 'highlight') !== ($existing['kind'] === 'highlight')) {
+            $errors[] = 'Un surlignage est indépendant des notes.';
+        }
         if ($passageError) {
             $errors[] = 'Les passages du formulaire sont invalides. Rien n’a été modifié.';
         }
@@ -178,7 +185,7 @@ final class StudyNotes extends BaseController
         }
         return redirect()->to(site_url('notes'))->with(
             $deleted ? 'message' : 'error',
-            $deleted ? 'Note déplacée dans la corbeille.' : 'Cette note n’a pas pu être déplacée.',
+            $deleted ? 'Élément déplacé dans la corbeille.' : 'Cet élément n’a pas pu être déplacé.',
         );
     }
 
@@ -187,7 +194,7 @@ final class StudyNotes extends BaseController
         $restored = (new StudyNoteRepository())->restore($this->userId(), $this->uuid($uuid));
         return redirect()->to(site_url('notes/trash'))->with(
             $restored ? 'message' : 'error',
-            $restored ? 'Note restaurée dans le carnet.' : 'Cette note n’a pas pu être restaurée.',
+            $restored ? 'Élément restauré dans le carnet.' : 'Cet élément n’a pas pu être restauré.',
         );
     }
 
@@ -212,9 +219,11 @@ final class StudyNotes extends BaseController
         $notes = $this->withBookNames((new StudyNoteRepository())->all($this->userId()));
         $lines = ['# Mon carnet d’étude', ''];
         foreach ($notes as $note) {
-            $lines[] = '## ' . $note['title'];
+            $lines[] = '## ' . study_label($note);
             $lines[] = '';
-            $lines[] = $note['kind'] === 'topic' ? 'Sujet biblique' : 'Note de passage';
+            $lines[] = match ($note['kind']) {
+                'topic' => 'Sujet biblique', 'highlight' => 'Passage au stabilo', default => 'Note de passage',
+            };
             $lines[] = '';
             foreach ($note['passages'] as $passage) {
                 $endChapter = (int) ($passage['end_chapter'] ?? $passage['chapter']);
@@ -265,7 +274,7 @@ final class StudyNotes extends BaseController
                 $passageCount = 0;
                 foreach ($payload['notes'] as $entry) {
                     if (! is_array($entry) || ! is_string($entry['uuid'] ?? null)
-                        || ! is_string($entry['kind'] ?? null) || ! is_string($entry['title'] ?? null)
+                        || ! is_string($entry['kind'] ?? null) || (array_key_exists('title', $entry) && ! is_string($entry['title']))
                         || ! is_string($entry['body'] ?? null) || ! is_array($entry['passages'] ?? null)
                         || ! array_is_list($entry['passages']) || count($entry['passages']) > 100) {
                         throw new InvalidArgumentException('Une entrée du carnet est invalide.');
@@ -288,14 +297,13 @@ final class StudyNotes extends BaseController
                         }
                         return $this->normalizePassage($item);
                     }, $entry['passages']);
-                    $entryErrors = $this->validateNote(
-                        $entry['kind'], $entry['title'], $entry['body'], $passages, $entry['kind'] === 'passage',
-                    );
+                    $entry['title'] = trim($entry['title'] ?? '');
+                    $entryErrors = $this->validateNote($entry['kind'], $entry['title'], $entry['body'], $passages);
                     if ($entryErrors !== []) {
                         throw new InvalidArgumentException(implode(' ', $entryErrors));
                     }
                     $validated[] = [
-                        'uuid' => $uuid, 'kind' => $entry['kind'], 'title' => trim($entry['title']),
+                        'uuid' => $uuid, 'kind' => $entry['kind'], 'title' => $entry['title'],
                         'body' => $entry['body'], 'passages' => $passages,
                     ];
                 }
@@ -439,21 +447,25 @@ final class StudyNotes extends BaseController
     }
 
     /** @param list<array<string, mixed>> $passages @return list<string> */
-    private function validateNote(mixed $kind, string $title, string $body, array $passages, bool $requiresPassage): array
+    private function validateNote(string $kind, string $title, string $body, array $passages): array
     {
         $errors = [];
-        if (! in_array($kind, ['passage', 'topic'], true)) {
-            $errors[] = 'Choisissez une note de passage ou un sujet.';
+        if (! in_array($kind, ['passage', 'topic', 'highlight'], true)) {
+            $errors[] = 'Choisissez une note de passage, un sujet ou un surlignage.';
         }
-        if (trim($title) === '' || mb_strlen($title) > 200) {
-            $errors[] = 'Le titre est obligatoire et limité à 200 caractères.';
+        if (mb_strlen($title) > 200) {
+            $errors[] = 'Le titre est limité à 200 caractères.';
+        }
+        if ($kind === 'highlight' && ($title !== '' || $body !== '')) {
+            $errors[] = 'Un passage au stabilo ne contient ni titre ni note.';
+        } elseif ($kind !== 'highlight' && $title === '' && trim($body) === '') {
+            $errors[] = 'Écrivez votre note ou donnez-lui un titre. Pour surligner sans écrire, utilisez le stabilo.';
         }
         if (mb_strlen($body) > 50000) {
             $errors[] = 'Le texte de la note dépasse 50 000 caractères.';
         }
-        if (count($passages) > 100 || ($requiresPassage && count($passages) !== 1)
-            || ($kind === 'passage' && count($passages) !== 1)) {
-            $errors[] = 'Une note de passage doit comporter exactement un passage ; un sujet peut en comporter jusqu’à 100.';
+        if (count($passages) > 100 || ($kind !== 'topic' && count($passages) !== 1)) {
+            $errors[] = 'Une note de passage ou un surlignage doit comporter exactement un passage ; un sujet peut en comporter jusqu’à 100.';
         }
         foreach ($passages as $passage) {
             if (! $this->validPassage($passage)) {
@@ -516,10 +528,14 @@ final class StudyNotes extends BaseController
         return true;
     }
 
-    private function stringPost(string $key): string
+    private function stringPost(string $key, array &$errors): string
     {
-        $value = $this->request->getPost($key);
-        return is_string($value) ? trim($value) : '';
+        $value = $this->request->getPost($key) ?? '';
+        if (! is_string($value)) {
+            $errors[] = $key === 'title' ? 'Le titre fourni est invalide.' : 'Le texte fourni est invalide.';
+            return '';
+        }
+        return trim($value);
     }
 
     private function uuid(string $value): string
@@ -652,6 +668,7 @@ final class StudyNotes extends BaseController
                 $note = $data['note'];
                 $payload['note'] = [
                     'uuid' => $note['note_uuid'], 'kind' => $note['kind'], 'title' => $note['title'], 'body' => $note['body'],
+                    'label' => study_label($note),
                     'passages' => array_map(fn (array $p): array => $this->canonicalPassage($p) + [
                         'book_name' => $p['book_name'], 'reader_url' => $p['reader_url'],
                     ], $note['passages']),

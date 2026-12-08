@@ -84,8 +84,8 @@ export function createStudyMargin(rail) {
                 const title = document.createElement('button');
                 title.type = 'button';
                 title.className = 'margin-title';
-                title.textContent = note.title;
-                title.setAttribute('aria-label', `Lire : ${note.title}, verset ${verse}`);
+                title.textContent = note.title || 'Lire la note';
+                title.setAttribute('aria-label', `Lire : ${note.label}, verset ${verse}`);
                 const body = document.createElement('p');
                 const chars = Array.from(note.preview);
                 body.textContent = chars.length > 240 ? chars.slice(0, 240).join('') + '…' : note.preview;
@@ -93,7 +93,7 @@ export function createStudyMargin(rail) {
                 edit.type = 'button';
                 edit.className = 'margin-edit';
                 edit.textContent = 'Modifier';
-                edit.setAttribute('aria-label', `Modifier : ${note.title}`);
+                edit.setAttribute('aria-label', `Modifier : ${note.label}, verset ${verse}`);
                 for (const button of [title, edit]) {
                     button.setAttribute('aria-controls', 'study-panel');
                     button.addEventListener('click', () => document.dispatchEvent(new CustomEvent('study:open', {

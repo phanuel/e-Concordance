@@ -81,16 +81,27 @@ Les notes et sujets liés au chapitre apparaissent sans clic, en petits caractè
 dans la marge, à hauteur du passage. Les annotations proches s’empilent dans
 l’ordre du texte, avec leur numéro de verset. La marge utilise la largeur
 disponible et disparaît si le chapitre n’est pas annoté. Elle ne fait pas partie
-du texte biblique sélectionnable. Cliquer sur un titre ou un surlignage déplie
-la note complète ; **Modifier** ouvre directement son éditeur. Sur téléphone,
+du texte biblique sélectionnable. Cliquer sur le passage annoté ou son titre en
+marge déplie la note ; cliquer à nouveau sur le passage ou en dehors de la note
+la referme. **Modifier** ouvre directement son éditeur. Sur téléphone,
 la marge reste à côté du texte pour lire ; seul l’éditeur passe en bas de l’écran
 pour laisser de la place à la saisie.
 
-Après une sélection, **Annoter** ouvre l’éditeur. Pour sauvegarder sans quitter
+Après une sélection, **Annoter** ouvre l’éditeur. Le titre est facultatif, y
+compris pour les sujets : sans titre, l’index utilise le début du texte.
+Pour sauvegarder sans quitter
 le texte, utiliser **Enregistrer** ou `Ctrl+Entrée` (`Cmd+Entrée` sur Mac).
 Le menu **Notes** donne accès aux sujets et aux sélections
 inter-chapitres. Pour relier un passage à un sujet existant, ouvrir le sujet,
 choisir **Modifier**, sélectionner le texte puis **Ajouter la sélection**.
+
+Pour marquer un passage sans écrire, sélectionner le texte et cliquer sur
+**Stabilo**. Le jaune est enregistré pour le compte connecté, sans ouvrir de
+note ni ajouter d’entrée dans la marge. Un même passage peut être à la fois
+surligné et annoté. Pour traverser un chapitre, marquer le début dans **Notes**,
+puis sélectionner la fin et choisir **Surligner jusqu’ici**. L’index du carnet
+regroupe ces marques sous **Passages au stabilo**, où l’on peut les retirer.
+L’export et l’import JSON les conservent comme éléments de type `highlight`.
 
 La barre de lecture permet de choisir directement le livre et le chapitre de
 l’édition courante. Quand le volet est ouvert, ces changements et les liens

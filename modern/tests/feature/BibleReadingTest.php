@@ -163,8 +163,8 @@ final class BibleReadingTest extends CIUnitTestCase
             $payload = json_decode($created->response()->getBody(), true, 16, JSON_THROW_ON_ERROR);
             $uuid = $payload['note']['uuid'];
             $this->assertSame([], $payload['note']['passages']);
-            $form = ['title' => 'Titre modifié', 'body' => 'Saisie modifiée', 'kind' => 'topic', 'passages' => '[]'];
-            $invalid = $this->post('/notes/' . $uuid . '/save', ['title' => '', csrf_token() => $payload['csrf']] + $form);
+            $form = ['title' => '', 'body' => 'Saisie modifiée', 'kind' => 'topic', 'passages' => '[]'];
+            $invalid = $this->post('/notes/' . $uuid . '/save', ['title' => str_repeat('a', 201), csrf_token() => $payload['csrf']] + $form);
             $invalid->assertStatus(422);
             $failed = json_decode($invalid->response()->getBody(), true, 16, JSON_THROW_ON_ERROR);
             $this->assertNotEmpty($failed['errors']);
@@ -174,8 +174,45 @@ final class BibleReadingTest extends CIUnitTestCase
             $this->assertSame('Saisie modifiée', $repository->find($userId, $uuid)['body']);
             $savedNote = json_decode($saved->response()->getBody(), true, 16, JSON_THROW_ON_ERROR);
             $this->assertSame($uuid, $savedNote['note']['uuid']);
+            $this->assertSame('', $savedNote['note']['title']);
+            $this->assertSame('Saisie modifiée', $savedNote['note']['label']);
             $this->post('/notes/' . $uuid . '/delete', [csrf_token() => $savedNote['csrf']])->assertStatus(200);
             $this->assertNull($repository->find($userId, $uuid));
+        } finally {
+            $db->transRollback();
+        }
+    }
+
+    public function testStandaloneHighlightCoexistsWithAnUntitledPassageAndIsPrivate(): void
+    {
+        $db = Database::connect('tests');
+        $db->transBegin();
+        try {
+            $owner = $this->addStudyUser('surligneur');
+            $other = $this->addStudyUser('autre');
+            $this->withSession(['study_user_id' => $owner])->withHeaders(['X-Requested-With' => 'XMLHttpRequest']);
+            $range = ['edition' => 'darby', 'book' => 'genese', 'chapter' => '1', 'end_chapter' => '2',
+                'start_verse' => '2', 'end_verse' => '1', 'start_offset' => '1', 'end_offset' => '4', 'excerpt' => 'exte … Text'];
+            $this->post('/notes/create', [csrf_token() => csrf_hash(), 'kind' => 'highlight'])->assertStatus(422);
+            $this->post('/notes/create', [csrf_token() => csrf_hash(), 'kind' => 'highlight', 'body' => 'une note'] + $range)->assertStatus(422);
+            $saved = $this->post('/notes/create', [csrf_token() => csrf_hash(), 'kind' => 'highlight'] + $range);
+            $saved->assertStatus(200);
+            $highlight = json_decode($saved->response()->getBody(), true, 16, JSON_THROW_ON_ERROR)['note'];
+            $this->assertSame('', $highlight['title']);
+            $this->assertSame('', $highlight['body']);
+            $this->post('/notes/create', [csrf_token() => csrf_hash(), 'kind' => 'passage', 'body' => 'Sans titre imposé'] + $range)->assertStatus(200);
+            $entries = json_decode($this->get('/notes/export')->response()->getBody(), true, 16, JSON_THROW_ON_ERROR)['notes'];
+            $this->assertEqualsCanonicalizing(['passage', 'highlight'], array_column($entries, 'kind'));
+            $this->assertSame(['', ''], array_column($entries, 'title'));
+            $this->assertSame(2, $entries[0]['passages'][0]['end_chapter']);
+            $this->get('/notes')->assertSee('Passages au stabilo', 'h2');
+            $this->get('/notes')->assertSee('Sans titre imposé', 'a');
+            $repository = new StudyNoteRepository($db);
+            $this->assertEqualsCanonicalizing(['highlight', 'passage'], array_column($repository->forChapter($owner, 'darby', 'genese', 2), 'kind'));
+            $this->assertSame([], $repository->forChapter($other, 'darby', 'genese', 1));
+            $this->withSession(['study_user_id' => $other])->post('/notes/' . $highlight['uuid'] . '/delete', [csrf_token() => csrf_hash()])->assertStatus(404);
+            $this->withSession(['study_user_id' => $owner])->post('/notes/' . $highlight['uuid'] . '/delete', [csrf_token() => csrf_hash()])->assertStatus(200);
+            $this->assertSame(['passage'], array_column($repository->forChapter($owner, 'darby', 'genese', 1), 'kind'));
         } finally {
             $db->transRollback();
         }

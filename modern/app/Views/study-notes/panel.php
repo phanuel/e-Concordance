@@ -14,7 +14,7 @@
         <?= csrf_field() ?>
         <fieldset>
             <label>Type <select name="kind"><option value="passage">Note de passage</option><option value="topic">Sujet biblique</option></select></label>
-            <label>Titre <input type="text" name="title" maxlength="200" required></label>
+            <label>Titre (facultatif) <input type="text" name="title" maxlength="200"></label>
             <label>Ma note <textarea name="body" rows="6" maxlength="50000"></textarea></label>
             <button type="button" id="add-topic-passage" hidden>Ajouter la sélection à ce sujet</button>
             <div class="dialog-actions">

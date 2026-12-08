@@ -1,10 +1,12 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('content') ?>
 <p><a href="<?= esc(site_url('notes'), 'attr') ?>">← Mon carnet</a></p>
-<h1><?= esc($note['title'] !== '' ? $note['title'] : ($note['kind'] === 'topic' ? 'Nouveau sujet' : 'Nouvelle note')) ?></h1>
+<h1><?= esc($note['note_uuid'] !== '' || $note['title'] !== '' ? study_label($note)
+    : match ($note['kind']) { 'topic' => 'Nouveau sujet', 'highlight' => 'Passage surligné', default => 'Nouvelle note' }) ?></h1>
 <?php if ($errors !== []): ?>
     <div role="alert"><ul><?php foreach ($errors as $error): ?><li><?= esc($error) ?></li><?php endforeach ?></ul></div>
 <?php endif ?>
+<?php if ($note['kind'] !== 'highlight'): ?>
 <form method="post" action="<?= esc($note['note_uuid'] === '' ? site_url('notes/create') : site_url('notes/' . $note['note_uuid'] . '/save'), 'attr') ?>">
     <?= csrf_field() ?>
     <input type="hidden" name="kind" value="<?= esc($note['kind'], 'attr') ?>">
@@ -32,14 +34,15 @@
             <?php endif ?>
         <?php endforeach ?>
     <?php endif ?>
-    <p><label>Titre
-        <input type="text" name="title" maxlength="200" required value="<?= esc($note['title'], 'attr') ?>">
+    <p><label>Titre (facultatif)
+        <input type="text" name="title" maxlength="200" value="<?= esc($note['title'], 'attr') ?>">
     </label></p>
     <p><label><?= $note['kind'] === 'topic' ? 'Vos idées et observations' : 'Ma note' ?>
         <textarea name="body" rows="12" maxlength="50000"><?= esc($note['body']) ?></textarea>
     </label></p>
     <button type="submit">Enregistrer</button>
 </form>
+<?php endif ?>
 <?php if ($note['passages'] !== []): ?>
     <section aria-labelledby="references-heading">
         <h2 id="references-heading">Passages associés</h2>
@@ -62,7 +65,7 @@
 <?php endif ?>
 <?php if ($note['note_uuid'] !== ''): ?>
     <form method="post" action="<?= esc(site_url('notes/' . $note['note_uuid'] . '/delete'), 'attr') ?>"
-          onsubmit="return confirm('Supprimer cette note ?')">
+          onsubmit="return confirm('Déplacer cet élément dans la corbeille ?')">
         <?= csrf_field() ?>
         <button type="submit" class="button-danger">Mettre à la corbeille</button>
     </form>

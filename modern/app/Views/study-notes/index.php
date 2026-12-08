@@ -45,7 +45,7 @@ $readerUrl = static function (array $note): string {
     <?php else: ?>
         <ul class="study-index">
         <?php foreach ($topics as $note): ?>
-            <li><a href="<?= esc(site_url('notes/' . $note['note_uuid']), 'attr') ?>" data-reader-url="<?= esc($readerUrl($note), 'attr') ?>"><?= esc($note['title']) ?></a>
+            <li><a href="<?= esc(site_url('notes/' . $note['note_uuid']), 'attr') ?>" data-reader-url="<?= esc($readerUrl($note), 'attr') ?>"><?= esc(study_label($note)) ?></a>
                 <span class="study-count"><?= count($note['passages']) ?> passage(s)</span></li>
         <?php endforeach ?>
         </ul>
@@ -59,7 +59,7 @@ $readerUrl = static function (array $note): string {
     <?php else: ?>
         <ul class="study-index">
         <?php foreach ($passageNotes as $note): ?>
-            <li><a href="<?= esc(site_url('notes/' . $note['note_uuid']), 'attr') ?>" data-reader-url="<?= esc($readerUrl($note), 'attr') ?>"><?= esc($note['title']) ?></a>
+            <li><a href="<?= esc(site_url('notes/' . $note['note_uuid']), 'attr') ?>" data-reader-url="<?= esc($readerUrl($note), 'attr') ?>"><?= esc(study_label($note)) ?></a>
                 <?php if (isset($note['passages'][0])): ?>
                     <?php $passage = $note['passages'][0]; $endChapter = (int) ($passage['end_chapter'] ?? $passage['chapter']) ?>
                     <span class="study-count"><?= esc($note['passages'][0]['book_name'] ?? $note['passages'][0]['book_identifier']) ?>
@@ -70,6 +70,23 @@ $readerUrl = static function (array $note): string {
         </ul>
     <?php endif ?>
 </section>
+<?php $highlights = array_filter($notes, static fn (array $note): bool => $note['kind'] === 'highlight'); ?>
+<?php if ($highlights !== []): ?>
+    <section aria-labelledby="highlights-heading">
+        <h2 id="highlights-heading">Passages au stabilo</h2>
+        <ul class="study-index">
+        <?php foreach ($highlights as $entry): ?>
+            <?php $p = $entry['passages'][0] ?>
+            <li><a href="<?= esc($p['reader_url'] ?? site_url('notes/' . $entry['note_uuid']), 'attr') ?>"><?= esc($p['book_name']) ?>
+                <?= (int) $p['chapter'] ?>:<?= (int) $p['start_verse'] ?> · <?= esc(study_label($entry)) ?></a>
+                <form class="nav-logout" method="post" action="<?= esc(site_url('notes/' . $entry['note_uuid'] . '/delete'), 'attr') ?>">
+                    <?= csrf_field() ?><button type="submit">Retirer le stabilo</button>
+                </form>
+            </li>
+        <?php endforeach ?>
+        </ul>
+    </section>
+<?php endif ?>
 <?php if ($pages > 1): ?>
     <nav class="section-nav" aria-label="Pages du carnet">
         <?php if ($page > 1): ?>
