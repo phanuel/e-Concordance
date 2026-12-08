@@ -95,13 +95,23 @@ Le menu **Notes** donne accès aux sujets et aux sélections
 inter-chapitres. Pour relier un passage à un sujet existant, ouvrir le sujet,
 choisir **Modifier**, sélectionner le texte puis **Ajouter la sélection**.
 
-Pour marquer un passage sans écrire, sélectionner le texte et cliquer sur
-**Stabilo**. Le jaune est enregistré pour le compte connecté, sans ouvrir de
-note ni ajouter d’entrée dans la marge. Un même passage peut être à la fois
-surligné et annoté. Pour traverser un chapitre, marquer le début dans **Notes**,
-puis sélectionner la fin et choisir **Surligner jusqu’ici**. L’index du carnet
-regroupe ces marques sous **Passages au stabilo**, où l’on peut les retirer.
-L’export et l’import JSON les conservent comme éléments de type `highlight`.
+Pour marquer un passage sans écrire, sélectionner le texte, choisir une couleur
+(jaune, vert, bleu, rose ou orange), puis cliquer sur **Surligner**. Pour le
+modifier, cliquer sur le texte coloré. Choisir une autre couleur, ou sélectionner
+un passage plus court ou plus long puis cliquer sur **Remplacer par la sélection**.
+**Enregistrer** applique les changements au même surlignage ; **Annuler** laisse
+l’original intact. **Retirer le surlignage** le déplace dans la corbeille.
+En cas de chevauchement, le lecteur permet de choisir la note ou le surlignage.
+Pour traverser un chapitre, marquer le début dans **Notes**, sélectionner la fin
+puis choisir **Surligner jusqu’ici**. Si un surlignage est en cours de modification,
+cette sélection en remplace l’étendue après enregistrement.
+
+Les surlignages ne figurent pas dans l’index ni dans les résultats de recherche
+du carnet. L’export et l’import JSON conservent leur couleur et leurs limites
+(type `highlight`, champ `color`). Les anciennes marques et les anciens fichiers
+sans couleur utilisent le jaune. Pour mettre à jour une installation existante,
+sauvegarder le carnet puis appliquer la migration `AddHighlightColor` avant
+de servir cette version du lecteur.
 
 La barre de lecture permet de choisir directement le livre et le chapitre de
 l’édition courante. Quand le volet est ouvert, ces changements et les liens

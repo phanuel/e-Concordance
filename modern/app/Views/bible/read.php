@@ -38,7 +38,12 @@ $pager = [
         <?php if ($pager['nextUrl'] !== null): ?><a href="<?= esc($pager['nextUrl'], 'attr') ?>" aria-label="Chapitre suivant">→</a><?php endif ?>
         <?php if ($isLoggedIn): ?>
             <button type="button" id="annotate-selection">Annoter</button>
-            <button type="button" id="highlight-selection" title="Surligner la sélection sans écrire de note">Stabilo</button>
+            <div class="highlight-tools" role="group" aria-label="Surlignage">
+                <button type="button" id="highlight-selection" title="Surligner la sélection sans écrire de note">Surligner</button>
+                <label><span class="visually-hidden">Couleur du nouveau surlignage</span>
+                    <select id="highlight-color"><?= view('study-notes/color-options') ?></select>
+                </label>
+            </div>
             <details class="reader-options">
                 <summary>Notes</summary>
                 <div>

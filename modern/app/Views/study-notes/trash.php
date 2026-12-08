@@ -11,7 +11,7 @@
     <ul class="study-index">
     <?php foreach ($notes as $note): ?>
         <li>
-            <strong><?= $note['kind'] === 'highlight' ? 'Stabilo · ' : '' ?><?= esc(study_label($note)) ?></strong>
+            <strong><?= $note['kind'] === 'highlight' ? 'Surlignage · ' : '' ?><?= esc(study_label($note)) ?></strong>
             <span class="study-count"><?= $note['deleted_at'] ? 'Supprimée le ' . esc($note['deleted_at']) : '' ?></span>
             <form method="post" action="<?= esc(site_url('notes/' . $note['note_uuid'] . '/restore'), 'attr') ?>">
                 <?= csrf_field() ?>

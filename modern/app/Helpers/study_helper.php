@@ -6,7 +6,7 @@ function study_label(array $entry): string
     if ($entry['title'] !== '') {
         return $entry['title'];
     }
-    $text = $entry['kind'] === 'highlight' ? ($entry['passages'][0]['excerpt'] ?? '')
+    $text = $entry['kind'] === 'highlight' ? ($entry['passages'][0]['excerpt'] ?? $entry['preview'] ?? '')
         : ($entry['body'] ?? $entry['preview'] ?? '');
     $line = trim(preg_replace('/\s+/u', ' ', $text));
     if ($line !== '') {

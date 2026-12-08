@@ -8,6 +8,9 @@ use RuntimeException;
 
 final class StudyNoteRepository
 {
+    public const DEFAULT_COLOR = 'yellow';
+    public const HIGHLIGHT_COLORS = ['yellow' => 'Jaune', 'green' => 'Vert', 'blue' => 'Bleu', 'pink' => 'Rose', 'orange' => 'Orange'];
+
     private BaseConnection $db;
 
     public function __construct(?BaseConnection $db = null)
@@ -43,14 +46,14 @@ final class StudyNoteRepository
     {
         return $this->db->table('study_note_passages p')
             ->select('p.note_uuid, p.edition_id, p.book_identifier, p.chapter, p.end_chapter,
-                p.start_verse, p.end_verse, p.start_offset, p.end_offset, n.kind, n.title')
-            ->select('LEFT(n.body, 241) AS preview', false)
+                p.start_verse, p.end_verse, p.start_offset, p.end_offset, n.kind, n.title, n.highlight_color AS color')
+            ->select("CASE WHEN n.kind = 'highlight' THEN LEFT(p.excerpt, 61) ELSE LEFT(n.body, 241) END AS preview", false)
             ->join('study_notes n', 'n.user_id = p.user_id AND n.note_uuid = p.note_uuid')
             ->where('p.user_id', $userId)->where('p.edition_id', $edition)
             ->where('n.deleted_at', null)
             ->where('p.book_identifier', $book)->where('p.chapter <=', $chapter)
             ->where('p.end_chapter >=', $chapter)
-            ->orderBy('p.start_verse')->orderBy('p.start_offset')
+            ->orderBy('p.start_verse')->orderBy('p.start_offset')->orderBy('p.passage_id')
             ->get()->getResultArray();
     }
 
@@ -99,7 +102,7 @@ final class StudyNoteRepository
     }
 
     /** @param list<array<string, mixed>> $passages */
-    public function save(int $userId, string $uuid, string $kind, string $title, string $body, array $passages): void
+    public function save(int $userId, string $uuid, string $kind, string $title, string $body, array $passages, ?string $color = null): void
     {
         $now = date('Y-m-d H:i:s');
         $this->db->transBegin();
@@ -109,6 +112,7 @@ final class StudyNoteRepository
             $record = [
                 'user_id' => $userId, 'note_uuid' => $uuid, 'kind' => $kind,
                 'title' => $title, 'body' => $body, 'updated_at' => $now,
+                'highlight_color' => $kind === 'highlight' ? ($color ?? self::DEFAULT_COLOR) : null,
             ];
             if ($existing === null) {
                 $record['created_at'] = $now;
@@ -162,7 +166,8 @@ final class StudyNoteRepository
     /** @return array{notes: list<array<string, mixed>>, total: int, pages: int, page: int} */
     public function listing(int $userId, string $query, int $page, int $perPage = 50): array
     {
-        $builder = $this->db->table('study_notes')->where('user_id', $userId)->where('deleted_at', null);
+        $builder = $this->db->table('study_notes')->where('user_id', $userId)->where('deleted_at', null)
+            ->whereIn('kind', ['passage', 'topic']);
         if ($query !== '') {
             $passageMatches = $this->db->table('study_note_passages')->select('note_uuid')
                 ->where('user_id', $userId)->like('excerpt', $query);

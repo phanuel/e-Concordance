@@ -76,7 +76,8 @@ final class StudyNotes extends BaseController
             ], 'Nouvelle note', 422);
         }
         $passages = $selectedPassage === null ? [] : [$selectedPassage];
-        $errors = array_merge($errors, $this->validateNote($kind, $title, $body, $passages));
+        $color = $this->request->getPost('color') ?? ($kind === 'highlight' ? StudyNoteRepository::DEFAULT_COLOR : null);
+        $errors = array_merge($errors, $this->validateNote($kind, $title, $body, $passages, $color));
         if ($errors !== []) {
             return $this->page('study-notes/edit', [
                 'note' => ['note_uuid' => '', 'kind' => $kind, 'title' => $title, 'body' => $body, 'passages' => $passages],
@@ -85,7 +86,7 @@ final class StudyNotes extends BaseController
         }
 
         $uuid = $this->newUuid();
-        (new StudyNoteRepository())->save($this->userId(), $uuid, $kind, $title, $body, $passages);
+        (new StudyNoteRepository())->save($this->userId(), $uuid, $kind, $title, $body, $passages, $color);
         return $this->request->isAJAX() ? $this->show($uuid) : redirect()->to(site_url('notes/' . $uuid));
     }
 
@@ -123,7 +124,8 @@ final class StudyNotes extends BaseController
             $passageError = true;
             $passages = [];
         }
-        $errors = array_merge($errors, $this->validateNote($kind, $title, $body, $passages));
+        $color = $this->request->getPost('color') ?? $existing['highlight_color'];
+        $errors = array_merge($errors, $this->validateNote($kind, $title, $body, $passages, $color));
         if (($kind === 'highlight') !== ($existing['kind'] === 'highlight')) {
             $errors[] = 'Un surlignage est indépendant des notes.';
         }
@@ -136,7 +138,7 @@ final class StudyNotes extends BaseController
                 'errors' => $errors,
             ], $title, 422);
         }
-        $repository->save($this->userId(), $uuid, $kind, $title, $body, $passages);
+        $repository->save($this->userId(), $uuid, $kind, $title, $body, $passages, $color);
         return $this->request->isAJAX() ? $this->show($uuid) : redirect()->to(site_url('notes/' . $uuid));
     }
 
@@ -205,6 +207,7 @@ final class StudyNotes extends BaseController
         foreach ($notes as $note) {
             $payload['notes'][] = [
                 'uuid' => $note['note_uuid'], 'kind' => $note['kind'], 'title' => $note['title'],
+                ...($note['kind'] === 'highlight' ? ['color' => $note['highlight_color']] : []),
                 'body' => $note['body'], 'passages' => array_map($this->exportPassage(...), $note['passages']),
             ];
         }
@@ -222,7 +225,8 @@ final class StudyNotes extends BaseController
             $lines[] = '## ' . study_label($note);
             $lines[] = '';
             $lines[] = match ($note['kind']) {
-                'topic' => 'Sujet biblique', 'highlight' => 'Passage au stabilo', default => 'Note de passage',
+                'topic' => 'Sujet biblique', 'highlight' => 'Surlignage · ' . StudyNoteRepository::HIGHLIGHT_COLORS[$note['highlight_color']],
+                default => 'Note de passage',
             };
             $lines[] = '';
             foreach ($note['passages'] as $passage) {
@@ -298,13 +302,16 @@ final class StudyNotes extends BaseController
                         return $this->normalizePassage($item);
                     }, $entry['passages']);
                     $entry['title'] = trim($entry['title'] ?? '');
-                    $entryErrors = $this->validateNote($entry['kind'], $entry['title'], $entry['body'], $passages);
+                    $color = array_key_exists('color', $entry) ? $entry['color']
+                        : ($entry['kind'] === 'highlight' ? StudyNoteRepository::DEFAULT_COLOR : null);
+                    $entryErrors = $this->validateNote($entry['kind'], $entry['title'], $entry['body'], $passages, $color);
                     if ($entryErrors !== []) {
                         throw new InvalidArgumentException(implode(' ', $entryErrors));
                     }
                     $validated[] = [
                         'uuid' => $uuid, 'kind' => $entry['kind'], 'title' => $entry['title'],
                         'body' => $entry['body'], 'passages' => $passages,
+                        'color' => $color,
                     ];
                 }
                 $repository = new StudyNoteRepository();
@@ -368,16 +375,15 @@ final class StudyNotes extends BaseController
         try {
             foreach ($preview['notes'] as $entry) {
                 $existing = $current[$entry['uuid']] ?? null;
+                if ($existing !== null && (!$overwrite || ($existing['deleted_at'] === null && $this->sameNote($existing, $entry)))) {
+                    $skipped++;
+                    continue;
+                }
+                $repository->save($this->userId(), $entry['uuid'], $entry['kind'], $entry['title'], $entry['body'], $entry['passages'], $entry['color'] ?? null);
                 if ($existing === null) {
-                    $repository->save($this->userId(), $entry['uuid'], $entry['kind'], $entry['title'], $entry['body'], $entry['passages']);
                     $added++;
-                } elseif ($existing['deleted_at'] === null && $this->sameNote($existing, $entry)) {
-                    $skipped++;
-                } elseif ($overwrite) {
-                    $repository->save($this->userId(), $entry['uuid'], $entry['kind'], $entry['title'], $entry['body'], $entry['passages']);
-                    $replaced++;
                 } else {
-                    $skipped++;
+                    $replaced++;
                 }
             }
             if ($db->transStatus() === false) {
@@ -447,7 +453,7 @@ final class StudyNotes extends BaseController
     }
 
     /** @param list<array<string, mixed>> $passages @return list<string> */
-    private function validateNote(string $kind, string $title, string $body, array $passages): array
+    private function validateNote(string $kind, string $title, string $body, array $passages, mixed $color): array
     {
         $errors = [];
         if (! in_array($kind, ['passage', 'topic', 'highlight'], true)) {
@@ -457,9 +463,12 @@ final class StudyNotes extends BaseController
             $errors[] = 'Le titre est limité à 200 caractères.';
         }
         if ($kind === 'highlight' && ($title !== '' || $body !== '')) {
-            $errors[] = 'Un passage au stabilo ne contient ni titre ni note.';
+            $errors[] = 'Un surlignage ne contient ni titre ni note.';
         } elseif ($kind !== 'highlight' && $title === '' && trim($body) === '') {
-            $errors[] = 'Écrivez votre note ou donnez-lui un titre. Pour surligner sans écrire, utilisez le stabilo.';
+            $errors[] = 'Écrivez votre note ou donnez-lui un titre. Pour marquer le passage sans écrire, choisissez « Surligner ».';
+        }
+        if ($kind === 'highlight' ? ! is_string($color) || ! isset(StudyNoteRepository::HIGHLIGHT_COLORS[$color]) : $color !== null) {
+            $errors[] = 'La couleur du surlignage est invalide.';
         }
         if (mb_strlen($body) > 50000) {
             $errors[] = 'Le texte de la note dépasse 50 000 caractères.';
@@ -567,6 +576,7 @@ final class StudyNotes extends BaseController
     private function sameNote(array $existing, array $incoming): bool
     {
         return $existing['kind'] === $incoming['kind']
+            && ($existing['kind'] !== 'highlight' || $existing['highlight_color'] === ($incoming['color'] ?? StudyNoteRepository::DEFAULT_COLOR))
             && $existing['title'] === $incoming['title']
             && $existing['body'] === $incoming['body']
             && array_map($this->canonicalPassage(...), $existing['passages'])
@@ -669,6 +679,7 @@ final class StudyNotes extends BaseController
                 $payload['note'] = [
                     'uuid' => $note['note_uuid'], 'kind' => $note['kind'], 'title' => $note['title'], 'body' => $note['body'],
                     'label' => study_label($note),
+                    ...($note['kind'] === 'highlight' ? ['color' => $note['highlight_color']] : []),
                     'passages' => array_map(fn (array $p): array => $this->canonicalPassage($p) + [
                         'book_name' => $p['book_name'], 'reader_url' => $p['reader_url'],
                     ], $note['passages']),

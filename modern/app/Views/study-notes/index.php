@@ -70,23 +70,6 @@ $readerUrl = static function (array $note): string {
         </ul>
     <?php endif ?>
 </section>
-<?php $highlights = array_filter($notes, static fn (array $note): bool => $note['kind'] === 'highlight'); ?>
-<?php if ($highlights !== []): ?>
-    <section aria-labelledby="highlights-heading">
-        <h2 id="highlights-heading">Passages au stabilo</h2>
-        <ul class="study-index">
-        <?php foreach ($highlights as $entry): ?>
-            <?php $p = $entry['passages'][0] ?>
-            <li><a href="<?= esc($p['reader_url'] ?? site_url('notes/' . $entry['note_uuid']), 'attr') ?>"><?= esc($p['book_name']) ?>
-                <?= (int) $p['chapter'] ?>:<?= (int) $p['start_verse'] ?> · <?= esc(study_label($entry)) ?></a>
-                <form class="nav-logout" method="post" action="<?= esc(site_url('notes/' . $entry['note_uuid'] . '/delete'), 'attr') ?>">
-                    <?= csrf_field() ?><button type="submit">Retirer le stabilo</button>
-                </form>
-            </li>
-        <?php endforeach ?>
-        </ul>
-    </section>
-<?php endif ?>
 <?php if ($pages > 1): ?>
     <nav class="section-nav" aria-label="Pages du carnet">
         <?php if ($page > 1): ?>

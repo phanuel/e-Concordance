@@ -15,6 +15,7 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
     const edit = panel.querySelector('#edit-study-note');
     const trash = panel.querySelector('#trash-study-note');
     const addPassage = panel.querySelector('#add-topic-passage');
+    const removeHighlight = panel.querySelector('#remove-highlight');
     let note = null, passages = [], opener = null, sequence = 0;
     let dirty = false, saving = false;
     const beforeUnload = (event) => { event.preventDefault(); event.returnValue = ''; };
@@ -23,7 +24,7 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         if (value) window.addEventListener('beforeunload', beforeUnload);
         else window.removeEventListener('beforeunload', beforeUnload);
     };
-    const canSwitch = () => !saving && (!dirty || window.confirm('Abandonner les modifications non enregistrées de cette note ?'));
+    const canSwitch = () => !saving && (!dirty || window.confirm('Abandonner les modifications non enregistrées ?'));
     const markActive = (uuid) => {
         panel.dataset.activeNote = uuid;
         shell.querySelector('.chapter').dispatchEvent(new Event('study:active'));
@@ -69,6 +70,7 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         refs.hidden = !passages.length;
     };
     const showNote = (item, editing) => {
+        const highlight = item.kind === 'highlight';
         note = item;
         markActive(item.uuid);
         passages = [...item.passages];
@@ -78,17 +80,22 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         edit.disabled = trash.disabled = false;
         form.hidden = !editing;
         preview.hidden = editing;
-        heading.textContent = item.uuid ? item.label : item.kind === 'topic' ? 'Nouveau sujet' : 'Nouvelle note';
+        heading.textContent = highlight ? 'Modifier le surlignage' : item.uuid ? item.label : item.kind === 'topic' ? 'Nouveau sujet' : 'Nouvelle note';
         form.elements.title.value = item.title;
         form.elements.body.value = item.body;
         form.elements.kind.value = item.kind;
         form.elements.kind.closest('label').hidden = Boolean(item.uuid) || !passages.length;
-        addPassage.hidden = !item.uuid || item.kind !== 'topic';
+        form.elements.title.closest('label').hidden = form.elements.body.closest('label').hidden = highlight;
+        form.elements.color.disabled = form.elements.color.closest('label').hidden = !highlight;
+        panel.querySelector('#highlight-help').hidden = removeHighlight.hidden = !highlight;
+        if (highlight) form.elements.color.value = item.color;
+        addPassage.hidden = !item.uuid || (!highlight && item.kind !== 'topic');
+        addPassage.textContent = highlight ? 'Remplacer par la sélection' : 'Ajouter la sélection à ce sujet';
         panel.querySelector('#study-body').textContent = item.body || 'Cette note ne contient pas encore de texte.';
         status.textContent = '';
         showRefs();
         panel.scrollTop = 0;
-        (editing ? form.elements.body : heading).focus({ preventScroll: true });
+        (highlight ? form.elements.color : editing ? form.elements.body : heading).focus({ preventScroll: true });
     };
     const open = async ({ uuid, choices: matches, passage, anchor, trigger, editing = false }) => {
         const id = ++sequence;
@@ -105,10 +112,7 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
             try {
                 const { note: item } = await studyRequest(`${base}/${encodeURIComponent(uuid)}`);
                 if (id !== sequence) return;
-                if (item.kind === 'highlight') {
-                    close(false);
-                    document.querySelector('#study-selection-status').textContent = 'Ce passage est surligné au stabilo.';
-                } else showNote(item, editing);
+                showNote(item, editing || item.kind === 'highlight');
             } catch (error) {
                 if (id === sequence) status.textContent = error.message;
             } finally {
@@ -151,33 +155,47 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         if (panel.hidden || panel.contains(target) || target.closest('[data-note-ids], .margin-note button, #annotate-selection, #new-study-topic, #reader-topic, #finish-extended-selection')) return;
         // Selecting a reference or navigating the reader must not abandon an open editor.
         if (!form.hidden && (target.closest('#reader-jump, .edition-picker, .reader-toolbar a, .page-pager, .number-picker, .verse-number')
+            || (note?.kind === 'highlight' && target.closest('.reader-options'))
             || (target.closest('.chapter') && !getSelection().isCollapsed))) return;
         if (!close(false)) { event.preventDefault(); event.stopPropagation(); }
     }, true);
     edit.addEventListener('click', () => showNote(note, true));
-    trash.addEventListener('click', async () => {
-        if (saving || !window.confirm('Déplacer cette note dans la corbeille ?')) return;
+    const remove = async () => {
+        const highlight = note.kind === 'highlight';
+        if (saving || !window.confirm(highlight ? 'Retirer ce surlignage du texte ?' : 'Déplacer cette note dans la corbeille ?')) return;
         const data = new FormData();
-        saving = edit.disabled = trash.disabled = true;
+        saving = fields.disabled = edit.disabled = trash.disabled = true;
         try {
             const result = await studyRequest(`${base}/${note.uuid}/delete`, data);
-            if (!result.deleted) throw new Error('La note n’a pas été déplacée.');
+            if (!result.deleted) throw new Error('Cet élément n’a pas été déplacé.');
             document.querySelector('.chapter').dispatchEvent(new CustomEvent('study:removed', { detail: note.uuid }));
             saving = false;
+            setDirty(false);
             close();
-            document.querySelector('#study-selection-status').textContent = 'Note déplacée dans la corbeille.';
+            document.querySelector('#study-selection-status').textContent = highlight ? 'Surlignage retiré.' : 'Note déplacée dans la corbeille.';
         } catch (error) { status.textContent = error.message; }
-        finally { saving = edit.disabled = trash.disabled = false; }
-    });
+        finally { fields.disabled = saving = edit.disabled = trash.disabled = false; }
+    };
+    trash.addEventListener('click', remove);
+    removeHighlight.addEventListener('click', remove);
     panel.querySelector('#close-study-note').addEventListener('click', () => close());
     panel.querySelector('#cancel-note-edit').addEventListener('click', () => {
-        if (!note.uuid) close();
+        if (!note.uuid || note.kind === 'highlight') close();
         else if (canSwitch()) showNote(note, false);
     });
     form.addEventListener('input', () => { setDirty(true); status.textContent = 'Modifications non enregistrées.'; });
     addPassage.addEventListener('click', () => document.querySelector('.chapter').dispatchEvent(new Event('study:attach')));
-    document.addEventListener('study:append', ({ detail: p }) => {
-        if (!p) { status.textContent = 'Sélectionnez le passage dans le texte, puis cliquez sur Ajouter.'; return; }
+    document.addEventListener('study:append', (event) => {
+        if (saving || fields.disabled) { event.preventDefault(); return; }
+        const p = event.detail;
+        if (!p) { status.textContent = 'Sélectionnez d’abord le passage dans le texte biblique.'; return; }
+        if (note?.kind === 'highlight') {
+            passages = [p];
+            setDirty(true);
+            showRefs();
+            status.textContent = 'Nouvelle sélection prête. Enregistrez pour remplacer le passage surligné.';
+            return;
+        }
         if (passages.some((old) => samePassage(old, p))) {
             status.textContent = 'Ce passage est déjà lié à ce sujet.'; return;
         }
@@ -196,9 +214,14 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         status.textContent = 'Enregistrement…';
         try {
             const { note: saved } = await studyRequest(note.uuid ? `${base}/${note.uuid}/save` : form.action, data);
-            showNote(saved, false);
+            if (saved.kind === 'highlight') {
+                setDirty(false);
+                saving = false;
+                close(false);
+            } else showNote(saved, false);
             document.querySelector('.chapter').dispatchEvent(new CustomEvent('study:saved', { detail: saved }));
-            status.textContent = 'Enregistré.';
+            if (saved.kind === 'highlight') document.querySelector('#study-selection-status').textContent = 'Surlignage modifié.';
+            else status.textContent = 'Enregistré.';
         } catch (error) { status.textContent = error.message; }
         finally { fields.disabled = saving = false; }
     });

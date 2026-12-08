@@ -64,6 +64,7 @@ final class Preflight extends BaseCommand
                     && $db->fieldExists('email_verified_at', 'study_users')
                     && $db->fieldExists('deleted_at', 'study_notes')
                     && $db->fieldExists('revision', 'study_notes')
+                    && $db->fieldExists('highlight_color', 'study_notes')
                     && $db->fieldExists('end_chapter', 'study_note_passages');
                 $check($studySchema, 'Study notebook, account recovery and note lifecycle schema migrated');
                 if ($songSchema) {

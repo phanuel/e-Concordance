@@ -15,7 +15,12 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         const menu = page.querySelector('.reader-options');
         const topics = page.querySelector('#reader-topic');
         const finish = page.querySelector('#finish-extended-selection');
-        const stabilo = page.querySelector('#highlight-selection');
+        const highlightButton = page.querySelector('#highlight-selection');
+        const colorSelect = page.querySelector('#highlight-color');
+        const colors = new Map([...colorSelect.options].map((o) => [o.value, o.textContent]));
+        const setBrush = () => highlightButton.style.setProperty('--highlight-fill', `var(--highlight-${colorSelect.value})`);
+        colorSelect.addEventListener('change', setBrush);
+        setBrush();
         const finishHighlight = page.querySelector('#highlight-extended-selection');
         const cancel = page.querySelector('#cancel-extended-selection');
         const edition = chapter.dataset.edition;
@@ -67,7 +72,6 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         };
         chapter.addEventListener('pointerdown', () => { last = null; });
         const selected = () => read() ?? last;
-        page.querySelector('.reader-toolbar').addEventListener('pointerdown', rememberSelection);
         const open = (options) => {
             menu.open = false;
             return notify('study:open', options);
@@ -79,17 +83,18 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         });
         const highlight = async (passage) => {
             if (!passage) {
-                status.textContent = 'Sélectionnez le texte à passer au stabilo.';
+                status.textContent = 'Sélectionnez le texte à surligner.';
                 return false;
             }
             if (annotations.some((a) => a.kind === 'highlight' && samePassage(a, passage))) {
-                status.textContent = 'Ce passage est déjà surligné.';
+                status.textContent = 'Ce passage est déjà surligné. Cliquez dessus pour le modifier.';
                 return false;
             }
             const form = new FormData();
             form.set('kind', 'highlight');
+            form.set('color', colorSelect.value);
             appendPassage(form, passage);
-            stabilo.disabled = finishHighlight.disabled = true;
+            highlightButton.disabled = finishHighlight.disabled = true;
             status.textContent = 'Enregistrement du surlignage…';
             try {
                 const { note } = await studyRequest(`${chapter.dataset.notesUrl}/create`, form);
@@ -99,9 +104,9 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
             } catch (error) {
                 document.querySelector('#study-selection-status').textContent = error.message;
                 return false;
-            } finally { stabilo.disabled = finishHighlight.disabled = false; }
+            } finally { highlightButton.disabled = finishHighlight.disabled = false; }
         };
-        stabilo.addEventListener('click', () => highlight(selected()));
+        highlightButton.addEventListener('click', () => highlight(selected()));
         page.querySelector('#new-study-topic').addEventListener('click', () => open({ topic: true }));
         topics.addEventListener('change', () => {
             if (topics.value) open({ uuid: topics.value });
@@ -146,7 +151,10 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
                 excerpt: Array.from(`${pending.excerpt} … ${end.excerpt}`).slice(0, 20000).join('') };
             menu.open = false;
             if (asHighlight) {
-                if (await highlight(passage)) clearRange('Passage surligné.');
+                const editor = document.querySelector('#study-editor');
+                if (!editor.hidden && editor.elements.kind.value === 'highlight') {
+                    if (notify('study:append', passage)) clearRange();
+                } else if (await highlight(passage)) clearRange('Passage surligné.');
             } else if (open({ passage })) clearRange();
         };
         finish.addEventListener('click', () => finishRange(false));
@@ -197,17 +205,23 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
                         const content = text.slice(from, to);
                         if (!active.length) { fragment.append(content); continue; }
                         const notes = active.filter(({ item }) => item.kind !== 'highlight');
-                        const ids = [...new Set(notes.map(({ item }) => item.note_uuid))];
-                        const mark = document.createElement(!ids.length ? 'mark' : ids.length === 1 ? 'a' : 'button');
-                        if (notes.length !== active.length) mark.classList.add('study-highlight');
-                        if (ids.length) {
-                            mark.classList.add('study-annotation');
-                            if (ids.length === 1) mark.href = `${chapter.dataset.notesUrl}/${ids[0]}`;
-                            else { mark.type = 'button'; mark.classList.add('study-annotation-overlap'); }
-                            mark.setAttribute('aria-controls', 'study-panel');
-                            mark.dataset.noteIds = ids.join(',');
-                            mark.title = ids.length === 1 ? `Ouvrir : ${notes[0].item.label}` : `Choisir parmi ${ids.length} annotations`;
+                        const ids = [...new Set(active.map(({ item }) => item.note_uuid))];
+                        const mark = document.createElement(ids.length === 1 ? 'a' : 'button');
+                        if (notes.length) mark.classList.add('study-annotation');
+                        const inks = [...new Set(active.filter(({ item }) => item.kind === 'highlight').map(({ item }) => item.color))];
+                        if (inks.length) {
+                            mark.classList.add('study-highlight');
+                            const bands = inks.map((c, i) => `var(--highlight-${c}) ${100 * i / inks.length}% ${100 * (i + 1) / inks.length}%`);
+                            mark.style.setProperty('--highlight-fill', inks.length === 1 ? `var(--highlight-${inks[0]})` : `linear-gradient(${bands.join(',')})`);
                         }
+                        if (ids.length === 1) {
+                            mark.href = `${chapter.dataset.notesUrl}/${ids[0]}`;
+                            mark.draggable = false;
+                        } else { mark.type = 'button'; mark.classList.add('study-annotation-overlap'); }
+                        mark.setAttribute('aria-controls', 'study-panel');
+                        mark.dataset.noteIds = ids.join(',');
+                        mark.title = ids.length > 1 ? `Choisir parmi ${ids.length} annotations`
+                            : inks.length ? `Modifier le surlignage · ${colors.get(inks[0])}` : `Ouvrir : ${notes[0].item.label}`;
                         mark.textContent = content;
                         fragment.append(mark);
                         for (const { item } of notes) {
@@ -228,12 +242,15 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
             if (read()) return;
             const ids = mark.dataset.noteIds.split(',');
             if (ids.length === 1) open({ uuid: ids[0], anchor: mark, toggle: true });
-            else open({ choices: ids.map((uuid) => ({ uuid, title: annotations.find((a) => a.note_uuid === uuid).label })), anchor: mark, toggle: true });
+            else open({ choices: ids.map((uuid) => {
+                const item = annotations.find((a) => a.note_uuid === uuid);
+                return { uuid, title: item.kind === 'highlight' ? `Surlignage · ${colors.get(item.color)} : ${item.label}` : item.label };
+            }), anchor: mark, toggle: true });
         });
         chapter.addEventListener('study:saved', ({ detail: note }) => {
             const preview = Array.from(note.body).slice(0, 241).join('');
             annotations = annotations.filter((a) => a.note_uuid !== note.uuid)
-                .concat(note.passages.map((p) => ({ ...p, note_uuid: note.uuid, kind: note.kind, title: note.title, label: note.label, preview })));
+                .concat(note.passages.map((p) => ({ ...p, note_uuid: note.uuid, kind: note.kind, title: note.title, label: note.label, color: note.color, preview })));
             if (note.kind === 'topic') {
                 const option = [...topics.options].find((o) => o.value === note.uuid);
                 if (option) option.textContent = note.label;
@@ -247,6 +264,9 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
             render();
         });
     };
+    document.addEventListener('pointerdown', (event) => {
+        if (event.target.closest('.reader-toolbar, #study-panel')) rememberSelection?.();
+    }, true);
     document.addEventListener('selectionchange', () => rememberSelection?.());
     document.addEventListener('reader:chapter', init);
     init();

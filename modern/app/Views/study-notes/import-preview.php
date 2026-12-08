@@ -17,7 +17,7 @@
     <ul class="study-index">
     <?php foreach (array_slice($preview, 0, 40) as $note): ?>
         <li>
-            <strong><?= $note['kind'] === 'highlight' ? 'Stabilo · ' : '' ?><?= esc(study_label($note)) ?></strong>
+            <strong><?= $note['kind'] === 'highlight' ? 'Surlignage · ' : '' ?><?= esc(study_label($note)) ?></strong>
             <span class="study-count">
                 <?= match ($note['status']) {
                     'new' => 'À ajouter',
