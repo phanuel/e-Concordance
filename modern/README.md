@@ -61,6 +61,10 @@ Routes conservées : `/bible`, `/bible/index`, `/bible/read`,
 `/bible/read/{livre}/{chapitre}/{verset}`. Le défaut reste Genèse 1.
 L'index distingue les deux testaments ; la lecture conserve les paragraphes,
 les lignes poétiques, les numéros de versets, les italiques et les notes OSIS.
+Le titre d’un psaume (italiques en tête du verset 1, parfois sur des versets
+entiers suivants, comme Ps 51:1-2) s’affiche sur une ligne séparée, avec son
+numéro de verset. Le texte des versets reste identique : les annotations
+existantes gardent leur position.
 Les appels de note mènent aux notes en fin de chapitre, avec un lien de retour.
 La navigation conserve
 les liens par chapitre, et le ciblage d'un verset garde un lien canonique

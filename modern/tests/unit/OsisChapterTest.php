@@ -2,13 +2,82 @@
 
 use App\Libraries\OsisChapter;
 use CodeIgniter\Test\CIUnitTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class OsisChapterTest extends CIUnitTestCase
 {
-    private function chapter(string $content): OsisChapter
+    private function chapter(string $content, string $osisID = 'Gen.1'): OsisChapter
     {
-        return new OsisChapter('<chapter xmlns="http://www.bibletechnologies.net/2003/OSIS/namespace" osisID="Gen.1">'
-            . $content . '</chapter>');
+        return new OsisChapter('<chapter xmlns="http://www.bibletechnologies.net/2003/OSIS/namespace" osisID="'
+            . $osisID . '">' . $content . '</chapter>');
+    }
+
+    /** @return array<int, string> The text that annotation offsets count, per verse. */
+    private static function annotatedText(string $html): array
+    {
+        $document = new DOMDocument();
+        $document->loadHTML('<?xml encoding="UTF-8"><div>' . $html . '</div>', LIBXML_NOERROR);
+        $texts = [];
+        foreach ((new DOMXPath($document))->query('//*[@data-verse]') as $span) {
+            $verse = (int) $span->getAttribute('data-verse');
+            $texts[$verse] = ($texts[$verse] ?? '') . $span->textContent;
+        }
+        return $texts;
+    }
+
+    /** @return array<string, array{string, list<int>, string}> */
+    public static function psalmTitles(): array
+    {
+        return [
+            'title followed by the verse text' => ['
+                <lg>
+                  <l>
+                    <verse sID="Ps.1.1" osisID="Ps.1.1" n="1"/>
+                    <hi type="italic">Psaume de David.</hi> L’Éternel est mon berger.
+                    <verse eID="Ps.1.1"/>
+                  </l>
+                </lg>', [1], 'berger'],
+            'title over whole verses' => ['
+                <lg>
+                  <l>
+                    <verse sID="Ps.1.1" osisID="Ps.1.1" n="1"/>
+                    *<note n="a">voir 2 Samuel 22.</note><hi type="italic">Au chef de musique ;</hi>
+                    <verse eID="Ps.1.1"/>
+                    <verse sID="Ps.1.2" osisID="Ps.1.2" n="2"/>
+                    <hi type="italic">lorsque Nathan vint.</hi>
+                    <verse eID="Ps.1.2"/>
+                    <verse sID="Ps.1.3" osisID="Ps.1.3" n="3"/>
+                    <hi type="italic">Il dit :</hi> Use de grâce.
+                    <verse eID="Ps.1.3"/>
+                  </l>
+                </lg>', [1, 2], 'Il dit'],
+        ];
+    }
+
+    #[DataProvider('psalmTitles')]
+    public function testPsalmTitleGetsItsOwnLineWithoutMovingAnnotationOffsets(string $content, array $titleVerses, string $body): void
+    {
+        $psalm = $this->chapter($content, 'Ps.1');
+        $html = $psalm->render('');
+        $this->assertSame(1, preg_match('~^\s*<p class="psalm-title">(.*?)</p>\s*<div class="poetry">~s', $html, $title));
+        foreach ([1, 2, 3] as $verse) {
+            $this->assertSame(in_array($verse, $titleVerses, true), str_contains($title[1], 'id="verse' . $verse . '"'));
+        }
+        $this->assertStringNotContainsString($body, $title[1]);
+        $this->assertStringContainsString($body, $html);
+
+        $other = $this->chapter(str_replace('"Ps.', '"Prov.', $content), 'Prov.1');
+        $this->assertStringNotContainsString('psalm-title', $other->render(''));
+        $this->assertSame(self::annotatedText($other->render('')), self::annotatedText($html));
+        $this->assertSame($other->verses(), $psalm->verses());
+    }
+
+    public function testPsalmWithoutLeadingTitleIsUnchanged(): void
+    {
+        $content = '<lg><l><verse sID="Ps.1.1" osisID="Ps.1.1" n="1"/>Bienheureux <hi type="italic">l’homme</hi>'
+            . '<verse eID="Ps.1.1"/></l></lg>';
+        $this->assertSame($this->chapter(str_replace('"Ps.', '"Prov.', $content), 'Prov.1')->render(''),
+            $this->chapter($content, 'Ps.1')->render(''));
     }
 
     public function testParagraphsVerseMilestonesFormattingAndNotesArePreserved(): void

@@ -695,6 +695,23 @@ nav.page-pager {
     margin: 1rem 0;
 }
 
+.chapter > .psalm-title {
+    margin-bottom: .35rem;
+    padding-left: 1.5rem;
+    color: var(--muted);
+    font-size: .92em;
+    text-indent: -1.5rem;
+}
+
+.chapter > .psalm-title + .poetry {
+    margin-top: .35rem;
+}
+
+/* The rest of verse 1 after its title has no number: align it with the verse text. */
+.chapter > .psalm-title + .poetry > .poetry-line:first-child:not(:has(> .verse-number:first-child)) {
+    text-indent: 0;
+}
+
 .chapter .verse-number {
     display: inline;
     min-width: 0;

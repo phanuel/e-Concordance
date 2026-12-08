@@ -5,6 +5,7 @@ namespace App\Libraries;
 use DOMDocument;
 use DOMElement;
 use DOMNode;
+use DOMText;
 use RuntimeException;
 use App\Models\BibleRepository;
 
@@ -47,6 +48,95 @@ final class OsisChapter
             throw new RuntimeException('Expected an OSIS chapter.');
         }
         $this->chapter = $root;
+        if (preg_match('/^Ps\.\d+$/', $root->getAttribute('osisID')) === 1) {
+            $this->separatePsalmTitle();
+        }
+    }
+
+    /**
+     * The Darby sources mark a psalm's title as leading italics in verse 1, sometimes over
+     * further whole verses. Those nodes are moved unchanged and in order into a title block,
+     * so every verse keeps exactly the same text and annotation offsets stay valid.
+     */
+    private function separatePsalmTitle(): void
+    {
+        $start = $this->chapter->getElementsByTagNameNS($this->chapter->namespaceURI, 'verse')->item(0);
+        if (! $start instanceof DOMElement || $start->getAttribute('sID') === '') {
+            return;
+        }
+        $leading = [];
+        $top = $start;
+        while ($top->parentNode !== $this->chapter) {
+            for ($node = $top->previousSibling; $node !== null; $node = $node->previousSibling) {
+                if (! self::blank($node)) {
+                    return;
+                }
+                $leading[] = $node;
+            }
+            $top = $top->parentNode;
+            if (! in_array($top->localName, ['lg', 'l', 'p'], true)) {
+                return;
+            }
+        }
+        [$moved, $whole] = $this->titleSegment($start, true) ?? [[], false];
+        while ($whole) {
+            $gap = [];
+            for ($next = end($moved)->nextSibling; $next !== null && self::blank($next); $next = $next->nextSibling) {
+                $gap[] = $next;
+            }
+            $segment = $next instanceof DOMElement && $next->localName === 'verse' && $next->getAttribute('sID') !== ''
+                ? $this->titleSegment($next, false) : null;
+            if ($segment === null) {
+                break;
+            }
+            array_push($moved, ...$gap, ...$segment[0]);
+        }
+        if ($moved === []) {
+            return;
+        }
+        // Whitespace before verse 1 would otherwise fall inside the verse once its start moves up.
+        foreach ($leading as $node) {
+            $node->parentNode->removeChild($node);
+        }
+        $title = $this->chapter->ownerDocument->createElementNS($this->chapter->namespaceURI, 'title');
+        $title->setAttribute('type', 'psalm');
+        $top->parentNode->insertBefore($title, $top);
+        foreach ($moved as $node) {
+            $title->appendChild($node);
+        }
+    }
+
+    /** @return array{list<DOMNode>, bool}|null The title nodes, and whether they end the verse. */
+    private function titleSegment(DOMElement $start, bool $partial): ?array
+    {
+        $nodes = [$start];
+        $title = [];
+        for ($node = $start->nextSibling; $node !== null; $node = $node->nextSibling) {
+            if ($node instanceof DOMElement && $node->localName === 'hi' && $node->getAttribute('type') === 'italic') {
+                $nodes[] = $node;
+                $title = $nodes;
+            } elseif ($node instanceof DOMElement && $node->localName === 'note') {
+                $nodes[] = $node;
+                if ($title !== []) {
+                    $title = $nodes;
+                }
+            } elseif ($node instanceof DOMText && preg_match('/^\s*\*?\s*$/u', $node->data) === 1) {
+                $nodes[] = $node;
+            } elseif ($title !== [] && $node instanceof DOMElement && $node->localName === 'verse'
+                && $node->getAttribute('eID') === $start->getAttribute('sID')) {
+                $nodes[] = $node;
+                return [$nodes, true];
+            } else {
+                break;
+            }
+        }
+        return $partial && $title !== [] ? [$title, false] : null;
+    }
+
+    private static function blank(DOMNode $node): bool
+    {
+        return $node->nodeType === XML_COMMENT_NODE
+            || ($node instanceof DOMText && trim($node->data) === '');
     }
 
     /** @return array<int, string> */
@@ -175,6 +265,9 @@ final class OsisChapter
                 default => throw new RuntimeException('Unsupported OSIS highlighting: ' . $type),
             };
             return $open . $this->children($node) . $close;
+        }
+        if ($tag === 'title' && $node->getAttribute('type') === 'psalm') {
+            return '<p class="psalm-title">' . $this->children($node) . '</p>';
         }
         if ($tag === 'title') {
             $this->inChapterTitle = $node->getAttribute('type') === 'chapter';
