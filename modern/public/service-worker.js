@@ -1,6 +1,5 @@
-const CACHE_VERSION = 'v1';
-const STATIC_CACHE = `e-concordance-static-${CACHE_VERSION}`;
-const BIBLE_CACHE = `e-concordance-bible-${CACHE_VERSION}`;
+const STATIC_CACHE = 'e-concordance-static-v2';
+const BIBLE_CACHE = 'e-concordance-bible-v1';
 const MAX_SAVED_CHAPTERS = 200;
 const STATIC_ASSETS = [
     'css/reading.css',

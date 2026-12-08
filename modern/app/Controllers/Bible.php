@@ -93,6 +93,7 @@ final class Bible extends BaseController
             ->setHeader('X-Offline-Cacheable', $isLoggedIn ? 'private' : 'public')
             ->setBody(view('bible/read', [
                 'book' => $book,
+                'books' => $repository->books(),
                 'chapter' => $chapterNumber,
                 'verses' => $verses,
                 'targetVerse' => $targetVerse,

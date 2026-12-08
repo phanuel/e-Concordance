@@ -15,6 +15,13 @@
         serviceWorker.postMessage(message);
         return true;
     };
+    const checkChapter = () => {
+        chapterUrl = new URL(chapterButton.dataset.offlineUrl, window.location.origin).href;
+        chapterButton.textContent = 'Enregistrer ce chapitre hors ligne';
+        chapterButton.disabled = false;
+        status.textContent = '';
+        send({ type: 'CHECK_BIBLE_CHAPTER', url: chapterUrl });
+    };
 
     navigator.serviceWorker.register(workerUrl.href)
         .then(async (registration) => {
@@ -23,9 +30,9 @@
             if (!serviceWorker) return;
 
             if (chapterButton && status) {
-                chapterUrl = new URL(chapterButton.dataset.offlineUrl, window.location.origin).href;
                 chapterButton.hidden = false;
-                send({ type: 'CHECK_BIBLE_CHAPTER', url: chapterUrl });
+                checkChapter();
+                document.addEventListener('reader:chapter', checkChapter);
                 chapterButton.addEventListener('click', () => {
                     if (!status || !chapterUrl) return;
                     chapterButton.disabled = true;

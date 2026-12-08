@@ -83,7 +83,7 @@ final class StudyNotes extends BaseController
 
         $uuid = $this->newUuid();
         (new StudyNoteRepository())->save($this->userId(), $uuid, $kind, $title, $body, $passages);
-        return redirect()->to(site_url('notes/' . $uuid));
+        return $this->request->isAJAX() ? $this->show($uuid) : redirect()->to(site_url('notes/' . $uuid));
     }
 
     public function save(string $uuid): ResponseInterface
@@ -130,7 +130,7 @@ final class StudyNotes extends BaseController
             ], $title, 422);
         }
         $repository->save($this->userId(), $uuid, $kind, $title, $body, $passages);
-        return redirect()->to(site_url('notes/' . $uuid));
+        return $this->request->isAJAX() ? $this->show($uuid) : redirect()->to(site_url('notes/' . $uuid));
     }
 
     public function attach(string $uuid): ResponseInterface
@@ -172,6 +172,10 @@ final class StudyNotes extends BaseController
     public function delete(string $uuid): ResponseInterface
     {
         $deleted = (new StudyNoteRepository())->delete($this->userId(), $this->uuid($uuid));
+        if ($this->request->isAJAX()) {
+            return $this->response->setStatusCode($deleted ? 200 : 404)
+                ->setHeader('Cache-Control', 'private, no-store')->setJSON(['deleted' => $deleted, 'csrf' => csrf_hash()]);
+        }
         return redirect()->to(site_url('notes'))->with(
             $deleted ? 'message' : 'error',
             $deleted ? 'Note déplacée dans la corbeille.' : 'Cette note n’a pas pu être déplacée.',
@@ -626,6 +630,9 @@ final class StudyNotes extends BaseController
                     }
                 }
                 $passage['book_name'] = $booksByEdition[$edition][$identifier] ?? $identifier;
+                $passage['reader_url'] = isset($booksByEdition[$edition][$identifier])
+                    ? BibleRepository::url('bible/read/' . $identifier . '/' . $passage['chapter'] . '/' . $passage['start_verse'], $edition)
+                    : null;
             }
             unset($passage);
         }
@@ -636,10 +643,23 @@ final class StudyNotes extends BaseController
     /** @param array<string, mixed> $data */
     private function page(string $view, array $data, string $title, int $status = 200): ResponseInterface
     {
-        return $this->response->setStatusCode($status)
+        $response = $this->response->setStatusCode($status)
             ->setHeader('X-Robots-Tag', 'noindex, nofollow')
-            ->setHeader('Cache-Control', 'private, no-store')
-            ->setBody(view($view, $data + ['title' => $title]));
+            ->setHeader('Cache-Control', 'private, no-store');
+        if ($view === 'study-notes/edit' && $this->request->isAJAX()) {
+            $payload = ['csrf' => csrf_hash(), 'errors' => $data['errors']];
+            if ($status === 200) {
+                $note = $data['note'];
+                $payload['note'] = [
+                    'uuid' => $note['note_uuid'], 'kind' => $note['kind'], 'title' => $note['title'], 'body' => $note['body'],
+                    'passages' => array_map(fn (array $p): array => $this->canonicalPassage($p) + [
+                        'book_name' => $p['book_name'], 'reader_url' => $p['reader_url'],
+                    ], $note['passages']),
+                ];
+            }
+            return $response->setJSON($payload);
+        }
+        return $response->setBody(view($view, $data + ['title' => $title]));
     }
 
     private function exportPassage(array $passage): array

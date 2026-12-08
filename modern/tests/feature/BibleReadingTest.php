@@ -36,6 +36,7 @@ final class BibleReadingTest extends CIUnitTestCase
             $result->assertHeader('X-Robots-Tag', 'noindex, nofollow');
 
             $body = $result->response()->getBody();
+            $this->assertStringNotContainsString('id="study-panel"', $body);
             $this->assertStringContainsString(esc(site_url('bible/read/genese'), 'attr'), $body);
             $this->assertMatchesRegularExpression('/Genèse.*Psaumes.*Nouveau Testament.*Matthieu.*Jude/s', $body);
         }
@@ -83,20 +84,26 @@ final class BibleReadingTest extends CIUnitTestCase
         $this->assertStringContainsString('id="save-offline-chapter"', $body);
     }
 
+    private function addStudyUser(string $name): int
+    {
+        $db = Database::connect('tests');
+        $now = date('Y-m-d H:i:s');
+        $db->table('study_users')->insert([
+            'email' => $name . '@example.test', 'password_hash' => 'unused',
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+        return (int) $db->insertID();
+    }
+
     public function testOpeningAnAnnotatedNoteShowsOnlyItsOwnersPassage(): void
     {
         $db = Database::connect('tests');
         $repository = new StudyNoteRepository($db);
         $uuid = '00000000-0000-4000-8000-000000000001';
-        $now = date('Y-m-d H:i:s');
         $db->transBegin();
         try {
             foreach (['autre', 'lecteur'] as $name) {
-                $db->table('study_users')->insert([
-                    'email' => $name . '@example.test', 'password_hash' => 'unused',
-                    'created_at' => $now, 'updated_at' => $now,
-                ]);
-                $userId = (int) $db->insertID();
+                $userId = $this->addStudyUser($name);
                 $repository->save($userId, $uuid, 'passage', 'Note ' . $name, 'Observation ' . $name, [[
                     'edition_id' => 'darby', 'book_identifier' => 'genese', 'chapter' => 1,
                     'start_verse' => 1, 'end_verse' => 1, 'start_offset' => 0, 'end_offset' => 5,
@@ -112,6 +119,54 @@ final class BibleReadingTest extends CIUnitTestCase
             $note->assertSee('Observation lecteur', 'textarea');
             $note->assertSee('Extrait lecteur', 'blockquote');
             $note->assertDontSee('Extrait autre');
+
+            $reader = $this->get('/bible/read/genese/1');
+            $reader->assertHeader('X-Offline-Cacheable', 'private');
+            $this->assertStringContainsString('id="study-panel"', $reader->getBody());
+            $this->assertStringNotContainsString('Observation lecteur', $reader->getBody());
+            $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest']);
+            $detail = $this->get('/notes/' . $uuid);
+            $directives = array_map('trim', explode(',', $detail->response()->getHeaderLine('Cache-Control')));
+            $this->assertContains('private', $directives);
+            $this->assertContains('no-store', $directives);
+            $payload = json_decode($detail->response()->getBody(), true, 16, JSON_THROW_ON_ERROR);
+            $this->assertSame('Observation lecteur', $payload['note']['body']);
+            $this->assertSame(['Extrait lecteur'], array_column($payload['note']['passages'], 'excerpt'));
+            $this->assertSame(site_url('bible/read/genese/1/1'), $payload['note']['passages'][0]['reader_url']);
+            $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest', 'X-Study-Owner' => '0']);
+            $this->get('/notes/' . $uuid)->assertStatus(409);
+            $this->withSession([])->get('/notes/' . $uuid)->assertStatus(401);
+        } finally {
+            $db->transRollback();
+        }
+    }
+
+    public function testPanelCanCreateCorrectAndTrashATopicWithoutLeavingTheReader(): void
+    {
+        $db = Database::connect('tests');
+        $db->transBegin();
+        try {
+            $userId = $this->addStudyUser('lecteur');
+            $this->withSession(['study_user_id' => $userId])->withHeaders(['X-Requested-With' => 'XMLHttpRequest']);
+            $created = $this->post('/notes/create', [csrf_token() => csrf_hash(),
+                'kind' => 'topic', 'title' => 'Sujet du volet', 'body' => '']);
+            $created->assertStatus(200);
+            $payload = json_decode($created->response()->getBody(), true, 16, JSON_THROW_ON_ERROR);
+            $uuid = $payload['note']['uuid'];
+            $this->assertSame([], $payload['note']['passages']);
+            $form = ['title' => 'Titre modifié', 'body' => 'Saisie modifiée', 'kind' => 'topic', 'passages' => '[]'];
+            $invalid = $this->post('/notes/' . $uuid . '/save', ['title' => '', csrf_token() => $payload['csrf']] + $form);
+            $invalid->assertStatus(422);
+            $failed = json_decode($invalid->response()->getBody(), true, 16, JSON_THROW_ON_ERROR);
+            $this->assertNotEmpty($failed['errors']);
+            $saved = $this->post('/notes/' . $uuid . '/save', [csrf_token() => $failed['csrf']] + $form);
+            $saved->assertStatus(200);
+            $repository = new StudyNoteRepository($db);
+            $this->assertSame('Saisie modifiée', $repository->find($userId, $uuid)['body']);
+            $savedNote = json_decode($saved->response()->getBody(), true, 16, JSON_THROW_ON_ERROR);
+            $this->assertSame($uuid, $savedNote['note']['uuid']);
+            $this->post('/notes/' . $uuid . '/delete', [csrf_token() => $savedNote['csrf']])->assertStatus(200);
+            $this->assertNull($repository->find($userId, $uuid));
         } finally {
             $db->transRollback();
         }

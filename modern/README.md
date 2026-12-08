@@ -77,6 +77,20 @@ Le carnet est intégré au lecteur moderne : créer un compte puis se connecter
 permet d’annoter une sélection de texte, de créer des sujets, de relier plusieurs
 passages à un sujet et de rouvrir une note en cliquant sur son repère dans le
 chapitre. Les comptes, notes et passages sont isolés par identifiant utilisateur.
+Dans le lecteur, **Annoter** ouvre un volet à côté du texte (en bas de l’écran
+sur téléphone). Un clic sur un surlignage ouvre la note dans ce même volet ; si
+plusieurs notes se recouvrent, on choisit laquelle lire. **Modifier** permet
+d’écrire, et **Enregistrer** ou `Ctrl+Entrée` (`Cmd+Entrée` sur Mac) de valider
+sans quitter le texte. Le menu **Notes** donne accès aux sujets et aux sélections
+inter-chapitres. Pour relier un passage à un sujet existant, ouvrir le sujet,
+choisir **Modifier**, sélectionner le texte puis **Ajouter la sélection**.
+
+La barre de lecture permet de choisir directement le livre et le chapitre de
+l’édition courante. Quand le volet est ouvert, ces changements et les liens
+vers les passages associés conservent le brouillon en mémoire. Fermer un
+brouillon modifié ou le remplacer demande confirmation ; ce n’est pas une
+sauvegarde hors ligne. Sans JavaScript, l’index et les formulaires du carnet
+restent disponibles en pages classiques.
 Les coordonnées de passage utilisent le livre, le chapitre, les versets, les
 positions de caractères UTF-16 du texte rendu et l’identifiant d’édition ; elles ne
 dépendent pas des identifiants auto-incrémentés du corpus.

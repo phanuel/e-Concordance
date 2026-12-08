@@ -1,8 +1,18 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('content') ?>
+<?php
+$readerUrl = static function (array $note): string {
+    foreach ($note['passages'] as $passage) {
+        if ($passage['reader_url'] !== null) {
+            return $passage['reader_url'] . '#study-' . $note['note_uuid'];
+        }
+    }
+    return site_url('bible/read') . '#study-' . $note['note_uuid'];
+};
+?>
 <h1>Mon carnet d’étude</h1>
 <nav class="section-nav" aria-label="Actions du carnet">
-    <a href="<?= esc(site_url('notes/new?kind=topic'), 'attr') ?>">Créer un sujet</a>
+    <a href="<?= esc(site_url('notes/new?kind=topic'), 'attr') ?>" data-reader-url="<?= esc(site_url('bible/read') . '#study-new-topic', 'attr') ?>">Créer un sujet</a>
     <a href="<?= esc(site_url('notes/trash'), 'attr') ?>">Corbeille</a>
     <a href="<?= esc(site_url('notes/export'), 'attr') ?>">Exporter mon carnet (JSON)</a>
     <a href="<?= esc(site_url('notes/export/markdown'), 'attr') ?>">Exporter en Markdown</a>
@@ -35,7 +45,7 @@
     <?php else: ?>
         <ul class="study-index">
         <?php foreach ($topics as $note): ?>
-            <li><a href="<?= esc(site_url('notes/' . $note['note_uuid']), 'attr') ?>"><?= esc($note['title']) ?></a>
+            <li><a href="<?= esc(site_url('notes/' . $note['note_uuid']), 'attr') ?>" data-reader-url="<?= esc($readerUrl($note), 'attr') ?>"><?= esc($note['title']) ?></a>
                 <span class="study-count"><?= count($note['passages']) ?> passage(s)</span></li>
         <?php endforeach ?>
         </ul>
@@ -49,7 +59,7 @@
     <?php else: ?>
         <ul class="study-index">
         <?php foreach ($passageNotes as $note): ?>
-            <li><a href="<?= esc(site_url('notes/' . $note['note_uuid']), 'attr') ?>"><?= esc($note['title']) ?></a>
+            <li><a href="<?= esc(site_url('notes/' . $note['note_uuid']), 'attr') ?>" data-reader-url="<?= esc($readerUrl($note), 'attr') ?>"><?= esc($note['title']) ?></a>
                 <?php if (isset($note['passages'][0])): ?>
                     <?php $passage = $note['passages'][0]; $endChapter = (int) ($passage['end_chapter'] ?? $passage['chapter']) ?>
                     <span class="study-count"><?= esc($note['passages'][0]['book_name'] ?? $note['passages'][0]['book_identifier']) ?>
@@ -81,4 +91,5 @@
         <button type="submit">Vérifier et importer</button>
     </form>
 </section>
+<script src="<?= esc(base_url('js/bible-reading.js'), 'attr') ?>" defer></script>
 <?= $this->endSection() ?>
