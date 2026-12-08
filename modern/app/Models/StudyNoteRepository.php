@@ -68,7 +68,8 @@ final class StudyNoteRepository
         $note = $this->db->table('study_notes')->where('user_id', $userId)
             ->where('note_uuid', $uuid)->where('deleted_at', null)->get()->getRowArray();
         if ($note !== null) {
-            $note['passages'] = $this->passages($userId, $uuid);
+            $note['passages'] = $this->db->table('study_note_passages')->where('user_id', $userId)
+                ->where('note_uuid', $uuid)->orderBy('passage_id')->get()->getResultArray();
         }
         return $note;
     }

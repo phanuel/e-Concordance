@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\BibleRepository;
+use App\Models\StudyNoteRepository;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\Test\CIUnitTestCase;
 use CodeIgniter\Test\FeatureTestTrait;
@@ -80,6 +81,40 @@ final class BibleReadingTest extends CIUnitTestCase
         $this->assertStringContainsString(esc(base_url('js/bible-reading.js'), 'attr'), $body);
         $this->assertStringContainsString('rel="manifest"', $body);
         $this->assertStringContainsString('id="save-offline-chapter"', $body);
+    }
+
+    public function testOpeningAnAnnotatedNoteShowsOnlyItsOwnersPassage(): void
+    {
+        $db = Database::connect('tests');
+        $repository = new StudyNoteRepository($db);
+        $uuid = '00000000-0000-4000-8000-000000000001';
+        $now = date('Y-m-d H:i:s');
+        $db->transBegin();
+        try {
+            foreach (['autre', 'lecteur'] as $name) {
+                $db->table('study_users')->insert([
+                    'email' => $name . '@example.test', 'password_hash' => 'unused',
+                    'created_at' => $now, 'updated_at' => $now,
+                ]);
+                $userId = (int) $db->insertID();
+                $repository->save($userId, $uuid, 'passage', 'Note ' . $name, 'Observation ' . $name, [[
+                    'edition_id' => 'darby', 'book_identifier' => 'genese', 'chapter' => 1,
+                    'start_verse' => 1, 'end_verse' => 1, 'start_offset' => 0, 'end_offset' => 5,
+                    'excerpt' => 'Extrait ' . $name,
+                ]]);
+            }
+
+            $this->withSession(['study_user_id' => $userId]);
+            $this->get('/notes')->assertSeeLink('Note lecteur', '[href=' . site_url('notes/' . $uuid) . ']');
+            $note = $this->get('/notes/' . $uuid);
+            $note->assertStatus(200);
+            $note->assertSee('Note lecteur', 'h1');
+            $note->assertSee('Observation lecteur', 'textarea');
+            $note->assertSee('Extrait lecteur', 'blockquote');
+            $note->assertDontSee('Extrait autre');
+        } finally {
+            $db->transRollback();
+        }
     }
 
     public function testTextAndHeadingsAreEscapedWithoutLosingCharacters(): void

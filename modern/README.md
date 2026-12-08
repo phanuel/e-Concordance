@@ -202,7 +202,9 @@ L'export fourni contient uniquement la structure, sans `INSERT` de données.
 Ne pas en déduire que les textes réels ont été validés.
 Importer cette structure dans une base **jetable** nommée
 `econcordance_read_tests`, en adaptant le `DEFINER` des vues.
-Appliquer aussi la migration des versions à cette base jetable.
+Appliquer aussi les migrations des versions bibliques et du carnet à cette base
+jetable. Le test d'ouverture d'une note utilise deux comptes fictifs ayant le
+même identifiant de note pour vérifier que leurs passages restent séparés.
 Les tests effacent et repeuplent les tables bibliques historiques et les quatre
 tables de versions avec des textes OSIS fictifs ;
 un garde-fou refuse tout autre nom de base et tout préfixe.
