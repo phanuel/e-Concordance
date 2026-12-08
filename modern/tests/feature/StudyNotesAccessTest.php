@@ -36,4 +36,21 @@ final class StudyNotesAccessTest extends CIUnitTestCase
             $result->assertRedirectTo(site_url('account/login'));
         }
     }
+
+    public function testRegistrationValidatesSubmissionsAndLimitsRepeatedAttempts(): void
+    {
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $result = $this->post('/account/register', [
+                csrf_token() => csrf_hash(), 'email' => 'adresse-invalide',
+            ]);
+            $result->assertStatus(422);
+            $result->assertSee('Saisissez une adresse e-mail valide.');
+        }
+
+        $result = $this->post('/account/register', [
+            csrf_token() => csrf_hash(), 'email' => 'adresse-invalide',
+        ]);
+        $result->assertStatus(429);
+        $result->assertSee('Trop de tentatives.');
+    }
 }

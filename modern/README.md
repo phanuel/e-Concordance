@@ -87,6 +87,13 @@ Appliquer les migrations dans l’ordre avant d’ouvrir les routes du carnet :
 php spark migrate
 ```
 
+Utiliser un compte de migration après sauvegarde. Le compte SQL du site
+peut rester en lecture seule sur le corpus biblique et les cantiques. En plus
+de la lecture, le carnet nécessite `INSERT, UPDATE` sur `study_users` et
+`study_notes`, et `INSERT, DELETE` sur `study_account_tokens` et
+`study_note_passages`. Aucun droit de modification du schéma n'est nécessaire
+au fonctionnement du site.
+
 Le carnet offre un index des sujets, l’export JSON versionné
 `e-concordance-study-notes` et un export Markdown. Réimporter le même JSON
 n’ajoute pas de doublons ; les notes déjà présentes sont ignorées. Chaque requête
@@ -95,9 +102,16 @@ Les formulaires de modification, création, suppression, connexion et import
 utilisent CSRF ; les mots de passe sont hachés et les tentatives de connexion et
 d’inscription sont limitées.
 
-La création du compte exige la confirmation de l’adresse e-mail ; l’envoi et la
-récupération de mot de passe utilisent le SMTP configuré dans `.env`. Les liens
-sont temporaires et à usage unique. L’import présente les ajouts, doublons,
+La connexion exige la confirmation de l’adresse e-mail. Pour envoyer les liens
+de confirmation et de récupération, renseigner dans le [fichier `.env` local](./.env)
+les paramètres `email.protocol` (`smtp`), `email.SMTPHost`, `email.SMTPPort`,
+`email.SMTPCrypto`, `email.SMTPUser`, `email.SMTPPass`, `email.fromEmail`
+et `email.fromName` du [modèle](./.env.example). Utiliser un expéditeur autorisé
+par le fournisseur SMTP. `email.recipients` sert au formulaire de contact, pas
+aux inscriptions. Si l’envoi échoue, le compte reste en attente : après
+configuration, utiliser « Renvoyer le lien de confirmation » sur la page de
+connexion, sans recréer de compte. Les liens sont temporaires et à usage unique.
+L’import présente les ajouts, doublons,
 conflits et références dont l’édition n’est pas disponible, puis demande une
 confirmation ; les conflits peuvent être conservés ou remplacés. L’index est
 recherchable et paginé. Les suppressions vont dans une corbeille restaurable,

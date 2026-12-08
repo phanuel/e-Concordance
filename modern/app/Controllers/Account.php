@@ -285,7 +285,7 @@ final class Account extends BaseController
     private function allowRequest(string $action, int $capacity, int $seconds): bool
     {
         return service('throttler')->check(
-            hash('sha256', 'account:' . $action . ':' . $this->request->ipAddress()),
+            hash('sha256', 'account:' . $action . ':' . $this->request->getIPAddress()),
             $capacity,
             $seconds,
         );
