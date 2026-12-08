@@ -77,11 +77,18 @@ Le carnet est intégré au lecteur moderne : créer un compte puis se connecter
 permet d’annoter une sélection de texte, de créer des sujets, de relier plusieurs
 passages à un sujet et de rouvrir une note en cliquant sur son repère dans le
 chapitre. Les comptes, notes et passages sont isolés par identifiant utilisateur.
-Dans le lecteur, **Annoter** ouvre un volet à côté du texte (en bas de l’écran
-sur téléphone). Un clic sur un surlignage ouvre la note dans ce même volet ; si
-plusieurs notes se recouvrent, on choisit laquelle lire. **Modifier** permet
-d’écrire, et **Enregistrer** ou `Ctrl+Entrée` (`Cmd+Entrée` sur Mac) de valider
-sans quitter le texte. Le menu **Notes** donne accès aux sujets et aux sélections
+Les notes et sujets liés au chapitre apparaissent sans clic, en petits caractères
+dans la marge, à hauteur du passage. Les annotations proches s’empilent dans
+l’ordre du texte, avec leur numéro de verset. La marge utilise la largeur
+disponible et disparaît si le chapitre n’est pas annoté. Elle ne fait pas partie
+du texte biblique sélectionnable. Cliquer sur un titre ou un surlignage déplie
+la note complète ; **Modifier** ouvre directement son éditeur. Sur téléphone,
+la marge reste à côté du texte pour lire ; seul l’éditeur passe en bas de l’écran
+pour laisser de la place à la saisie.
+
+Après une sélection, **Annoter** ouvre l’éditeur. Pour sauvegarder sans quitter
+le texte, utiliser **Enregistrer** ou `Ctrl+Entrée` (`Cmd+Entrée` sur Mac).
+Le menu **Notes** donne accès aux sujets et aux sélections
 inter-chapitres. Pour relier un passage à un sujet existant, ouvrir le sujet,
 choisir **Modifier**, sélectionner le texte puis **Ajouter la sélection**.
 
@@ -91,6 +98,16 @@ vers les passages associés conservent le brouillon en mémoire. Fermer un
 brouillon modifié ou le remplacer demande confirmation ; ce n’est pas une
 sauvegarde hors ligne. Sans JavaScript, l’index et les formulaires du carnet
 restent disponibles en pages classiques.
+
+La requête privée du chapitre charge les aperçus (jusqu’à 240 caractères affichés)
+avec leurs ancres, sans requête par note. Le texte intégral est demandé à
+l’ouverture. Le placement des notes est isolé dans un module JavaScript natif :
+il suit les lignes de texte, le redimensionnement et les changements de chapitre.
+Ce besoin de mise en page ne nécessite pas Angular ni une compilation du front.
+Si le carnet évolue vers plusieurs espaces de travail avec un état partagé
+complexe (par exemple édition hors ligne, synchronisation et conflits), évaluer
+un composant Angular limité au lecteur avant d’envisager une migration du site.
+
 Les coordonnées de passage utilisent le livre, le chapitre, les versets, les
 positions de caractères UTF-16 du texte rendu et l’identifiant d’édition ; elles ne
 dépendent pas des identifiants auto-incrémentés du corpus.

@@ -42,7 +42,9 @@ final class StudyNoteRepository
     public function forChapter(int $userId, string $edition, string $book, int $chapter): array
     {
         return $this->db->table('study_note_passages p')
-            ->select('p.*, n.kind, n.title')
+            ->select('p.note_uuid, p.edition_id, p.book_identifier, p.chapter, p.end_chapter,
+                p.start_verse, p.end_verse, p.start_offset, p.end_offset, n.kind, n.title')
+            ->select('LEFT(n.body, 241) AS preview', false)
             ->join('study_notes n', 'n.user_id = p.user_id AND n.note_uuid = p.note_uuid')
             ->where('p.user_id', $userId)->where('p.edition_id', $edition)
             ->where('n.deleted_at', null)

@@ -1,4 +1,7 @@
+import { createStudyMargin } from './study-margin.js';
+
 (() => {
+    const margin = createStudyMargin(document.querySelector('#study-margin'));
     const key = 'study-note-extended-range';
     const notify = (type, detail) => document.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));
     let rememberSelection;
@@ -125,6 +128,7 @@
         };
         chapter.addEventListener('study:active', markActive);
         const render = () => {
+            const anchors = new Map();
             const byVerse = new Map();
             for (const item of annotations) {
                 if (item.edition_id !== edition || item.book_identifier !== book
@@ -137,7 +141,7 @@
                     const end = lastChapter && verse === Number(item.end_verse) ? Number(item.end_offset) : length;
                     if (start >= end || end > length) continue;
                     if (!byVerse.has(verse)) byVerse.set(verse, []);
-                    byVerse.get(verse).push({ start, end, uuid: item.note_uuid, title: item.title });
+                    byVerse.get(verse).push({ start, end, uuid: item.note_uuid, title: item.title, item });
                 }
             }
             for (const [verse, parts] of spans) {
@@ -169,10 +173,14 @@
                         mark.title = ids.length === 1 ? `Ouvrir : ${active[0].title}` : `Choisir parmi ${ids.length} annotations`;
                         mark.textContent = content;
                         fragment.append(mark);
+                        for (const { item } of active) {
+                            if (!anchors.has(item)) anchors.set(item, { anchor: mark, verse });
+                        }
                     }
                     span.replaceChildren(fragment);
                 }
             }
+            margin.setPassages(chapter, anchors);
             markActive();
         };
         render();
@@ -186,8 +194,9 @@
             else open({ choices: ids.map((uuid) => ({ uuid, title: annotations.find((a) => a.note_uuid === uuid).title })), anchor: mark });
         });
         chapter.addEventListener('study:saved', ({ detail: note }) => {
+            const preview = Array.from(note.body).slice(0, 241).join('');
             annotations = annotations.filter((a) => a.note_uuid !== note.uuid)
-                .concat(note.passages.map((p) => ({ ...p, note_uuid: note.uuid, title: note.title })));
+                .concat(note.passages.map((p) => ({ ...p, note_uuid: note.uuid, kind: note.kind, title: note.title, preview })));
             if (note.kind === 'topic') {
                 const option = [...topics.options].find((o) => o.value === note.uuid);
                 if (option) option.textContent = note.title;

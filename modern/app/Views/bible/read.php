@@ -66,10 +66,17 @@ $pager = [
             <?php if (is_string($flash = session()->getFlashdata($key)) && $flash !== ''): ?><p role="<?= $role ?>"><?= esc($flash) ?></p><?php endif ?>
         <?php endforeach ?>
     <?php endif ?>
-    <div class="chapter" data-notes-url="<?= esc(site_url('notes'), 'attr') ?>"
-         data-book="<?= esc($book['identifier'], 'attr') ?>" data-book-name="<?= esc($book['name'], 'attr') ?>"
-         data-edition="<?= esc($edition, 'attr') ?>" data-chapter="<?= (int) $chapter ?>">
-        <?= $chapterHtml ?>
+    <div class="chapter-spread">
+        <div class="chapter" data-notes-url="<?= esc(site_url('notes'), 'attr') ?>"
+             data-book="<?= esc($book['identifier'], 'attr') ?>" data-book-name="<?= esc($book['name'], 'attr') ?>"
+             data-edition="<?= esc($edition, 'attr') ?>" data-chapter="<?= (int) $chapter ?>">
+            <?= $chapterHtml ?>
+        </div>
+        <?php if ($isLoggedIn): ?>
+            <aside id="study-margin" aria-label="Mes notes en marge">
+                <?= view('study-notes/panel') ?>
+            </aside>
+        <?php endif ?>
     </div>
     <?php if ($isLoggedIn): ?>
         <script type="application/json" id="study-annotations"><?= json_encode($annotations, JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
@@ -90,9 +97,6 @@ $pager = [
     </nav>
     <?= view('bible/edition', compact('edition', 'editions', 'editionInfo')) ?>
 </article>
-<?php if ($isLoggedIn): ?>
-    <?= view('study-notes/panel') ?>
-<?php endif ?>
 </div>
 <section class="offline-tools" aria-label="Lecture hors ligne">
     <button type="button" id="save-offline-chapter" data-offline-url="<?= esc($offlineUrl, 'attr') ?>" hidden>
@@ -105,6 +109,6 @@ $pager = [
 <script src="<?= esc(base_url('js/bible-reading.js'), 'attr') ?>" defer></script>
 <?php if ($isLoggedIn): ?>
     <script src="<?= esc(base_url('js/study-panel.js'), 'attr') ?>" defer></script>
-    <script src="<?= esc(base_url('js/study-notes.js'), 'attr') ?>" defer></script>
+    <script type="module" src="<?= esc(base_url('js/study-notes.js'), 'attr') ?>"></script>
 <?php endif ?>
 <?= $this->endSection() ?>

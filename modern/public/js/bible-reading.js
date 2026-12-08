@@ -1,7 +1,7 @@
 (() => {
     for (const link of document.querySelectorAll('a[data-reader-url]')) link.href = link.dataset.readerUrl;
     const scrollToVerse = () => document.querySelector('.verse.selected')?.scrollIntoView({ block: 'center' });
-    scrollToVerse();
+    document.addEventListener('DOMContentLoaded', scrollToVerse, { once: true });
     const shell = document.querySelector('#reader-shell');
     if (!shell) return;
     const panel = document.querySelector('#study-panel');
@@ -33,6 +33,7 @@
             if (!back) history.pushState(null, '', url);
             displayed = new URL(url);
             page.replaceWith(next);
+            if (panel) next.querySelector('#study-margin').replaceWith(panel.closest('#study-margin'));
             page = next;
             document.title = html.title;
             document.querySelector('link[rel="canonical"]').href = html.querySelector('link[rel="canonical"]').href;

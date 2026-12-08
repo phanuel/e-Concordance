@@ -100,11 +100,12 @@ final class BibleReadingTest extends CIUnitTestCase
         $db = Database::connect('tests');
         $repository = new StudyNoteRepository($db);
         $uuid = '00000000-0000-4000-8000-000000000001';
+        $longBody = 'Observation lecteur ' . str_repeat('é', 250) . ' fin du texte privé';
         $db->transBegin();
         try {
             foreach (['autre', 'lecteur'] as $name) {
                 $userId = $this->addStudyUser($name);
-                $repository->save($userId, $uuid, 'passage', 'Note ' . $name, 'Observation ' . $name, [[
+                $repository->save($userId, $uuid, 'passage', 'Note ' . $name, $name === 'lecteur' ? $longBody : 'Observation autre', [[
                     'edition_id' => 'darby', 'book_identifier' => 'genese', 'chapter' => 1,
                     'start_verse' => 1, 'end_verse' => 1, 'start_offset' => 0, 'end_offset' => 5,
                     'excerpt' => 'Extrait ' . $name,
@@ -123,19 +124,27 @@ final class BibleReadingTest extends CIUnitTestCase
             $reader = $this->get('/bible/read/genese/1');
             $reader->assertHeader('X-Offline-Cacheable', 'private');
             $this->assertStringContainsString('id="study-panel"', $reader->getBody());
-            $this->assertStringNotContainsString('Observation lecteur', $reader->getBody());
+            $html = $reader->response()->getBody();
+            $this->assertSame(1, preg_match('~<script type="application/json" id="study-annotations">([^<]+)</script>~', $html, $match));
+            $annotations = json_decode($match[1], true, 16, JSON_THROW_ON_ERROR);
+            $this->assertSame([mb_substr($longBody, 0, 241)], array_column($annotations, 'preview'));
+            $this->assertStringNotContainsString('fin du texte privé', $html);
+            $this->assertStringNotContainsString('Observation autre', $html);
             $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest']);
             $detail = $this->get('/notes/' . $uuid);
             $directives = array_map('trim', explode(',', $detail->response()->getHeaderLine('Cache-Control')));
             $this->assertContains('private', $directives);
             $this->assertContains('no-store', $directives);
             $payload = json_decode($detail->response()->getBody(), true, 16, JSON_THROW_ON_ERROR);
-            $this->assertSame('Observation lecteur', $payload['note']['body']);
+            $this->assertSame($longBody, $payload['note']['body']);
             $this->assertSame(['Extrait lecteur'], array_column($payload['note']['passages'], 'excerpt'));
             $this->assertSame(site_url('bible/read/genese/1/1'), $payload['note']['passages'][0]['reader_url']);
             $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest', 'X-Study-Owner' => '0']);
             $this->get('/notes/' . $uuid)->assertStatus(409);
             $this->withSession([])->get('/notes/' . $uuid)->assertStatus(401);
+            $public = $this->withHeaders([])->get('/bible/read/genese/1');
+            $public->assertHeader('X-Offline-Cacheable', 'public');
+            $this->assertStringNotContainsString('Observation lecteur', $public->response()->getBody());
         } finally {
             $db->transRollback();
         }

@@ -780,9 +780,9 @@ nav.page-pager {
     background: #fff1b8;
 }
 
-main:has(#reader-shell) { width: min(96%, 84rem); }
+main:has(#reader-shell) { width: min(96%, 96rem); }
 #reader-shell [hidden] { display: none; }
-#reader-page { max-width: 76ch; min-width: 0; margin: auto; }
+#reader-page { max-width: 76ch; min-width: 0; margin: 0 auto; }
 #reader-page h1 { margin-bottom: .2em; }
 #reader-page .chapter { font-family: Georgia, serif; font-size: clamp(1.05rem, 1.8vw, 1.23rem); line-height: 1.8; }
 #reader-page .verse-number { scroll-margin-block: 5rem; }
@@ -810,27 +810,61 @@ main:has(#reader-shell) { width: min(96%, 84rem); }
 .reader-toolbar p, #panel-status { margin: 0; font-size: .88rem; }
 .reader-toolbar p:not(:empty) { flex-basis: 100%; }
 .reader-toolbar p:empty, #panel-status:empty { display: none; }
-#reader-shell.with-note { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(18rem, 1fr); gap: clamp(.8rem, 2vw, 2rem); }
-.with-note #reader-page { width: 100%; }
-#study-panel {
-    position: sticky; top: .4rem; align-self: start; max-height: calc(100vh - .8rem);
-    max-height: calc(100dvh - .8rem); overflow-y: auto; overscroll-behavior: contain;
-    min-width: 0; padding: 0 1rem 1rem; border: 1px solid #becbd4; border-radius: .6rem;
-    background: #fff; overflow-wrap: anywhere;
+#study-margin { display: none; }
+#reader-shell:is(.has-marginalia, .with-note) .chapter-spread {
+    --spread: minmax(0, min(66%, 54rem)) minmax(0, 1fr);
+    --gutter: clamp(.6rem, 3vw, 3.75rem);
+    display: grid; grid-template-columns: var(--spread); column-gap: var(--gutter); align-items: start;
 }
-.panel-top { position: sticky; top: 0; z-index: 1; justify-content: space-between; padding: .45rem 0; background: #fff; border-bottom: 1px solid var(--line); }
-#study-panel h2 { font-size: 1.3rem; margin: .65rem 0; }
+#reader-shell:is(.has-marginalia, .with-note) #reader-page {
+    width: 100%; max-width: none;
+}
+.chapter-spread .chapter { min-width: 0; overflow-wrap: anywhere; }
+#reader-shell:is(.has-marginalia, .with-note) #study-margin {
+    display: flex; flex-direction: column; min-width: 0;
+    font-size: .88rem; line-height: 1.45; color: #435260;
+}
+.margin-note {
+    padding-inline: clamp(.4rem, 1.1vw, 1.2rem) .15rem; border-inline-start: 2px solid #cfb477;
+    overflow-wrap: anywhere;
+}
+.margin-note small { margin-inline-end: .5em; color: #75551b; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.margin-note button {
+    display: inline; min-height: 0; max-width: 100%; padding: 0; border: 0; background: none;
+    color: var(--link); font: inherit; text-align: start; overflow-wrap: anywhere;
+}
+.margin-note button:hover, .margin-note button:focus-visible { text-decoration: underline; }
+.margin-note .margin-title { font-weight: 650; color: var(--ink); }
+.margin-note .margin-edit { display: block; font-size: .92em; min-height: 1.5rem; }
+.margin-note p {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6;
+    overflow: hidden; max-width: 62ch; margin: .15em 0; white-space: pre-line;
+}
+.margin-note p:empty { display: none; }
+#study-panel {
+    max-height: 70vh; max-height: 70dvh; overflow-y: auto; overscroll-behavior: contain;
+    min-width: 0; padding: 0 clamp(.4rem, 1.1vw, 1.2rem) .6rem; border-inline-start: 3px solid #ad7921;
+    background: #fffdf8; overflow-wrap: anywhere; scroll-margin-block: 4.5rem;
+}
+.panel-top { position: sticky; top: 0; z-index: 1; justify-content: space-between; padding: .3rem 0; background: #fffdf8; border-bottom: 1px solid var(--line); }
+#study-panel button { max-width: 100%; min-height: 1.8rem; padding: .15rem .4rem; }
+#study-panel h2 { font-size: 1.12em; margin: .45rem 0; }
+#study-panel h3 { font-size: 1em; }
 #study-body { white-space: pre-wrap; }
 #study-editor fieldset { display: grid; gap: .6rem; min-width: 0; padding: 0; margin: 0; border: 0; }
 #study-editor textarea { resize: vertical; font: inherit; }
 #study-choices { padding-left: 1.2rem; }
 #study-panel blockquote { max-height: 7em; overflow-y: auto; }
 @media (max-width: 48rem) {
-    html:has(#reader-shell.with-note) { scroll-padding-block: 4.5rem 45vh; scroll-padding-bottom: 45dvh; }
-    #reader-shell.with-note { display: block; padding-bottom: 47vh; padding-bottom: 47dvh; }
-    #study-panel {
+    #reader-shell:is(.has-marginalia, .with-note) .chapter-spread { --spread: minmax(0, 1.85fr) minmax(0, 1fr); --gutter: .6rem; }
+    #reader-shell:is(.has-marginalia, .with-note) #study-margin { font-size: .82rem; }
+    #reader-shell.with-note:not(.has-marginalia):has(#study-editor:not([hidden])) .chapter-spread { display: block; }
+    html:has(#study-editor:not([hidden])) { scroll-padding-block: 4.5rem 45vh; scroll-padding-bottom: 45dvh; }
+    #reader-shell:has(#study-editor:not([hidden])) { padding-bottom: 47vh; padding-bottom: 47dvh; }
+    #study-panel:has(#study-editor:not([hidden])) {
         position: fixed; z-index: 4; inset: auto 0 0; max-height: 45vh; max-height: 45dvh;
-        border-radius: .7rem .7rem 0 0; box-shadow: 0 -.3rem .9rem #243b5a22;
+        border: 1px solid #becbd4; border-radius: .7rem .7rem 0 0; box-shadow: 0 -.3rem .9rem #243b5a22;
+        font-size: 1rem;
         padding-bottom: max(.75rem, env(safe-area-inset-bottom));
     }
     .reader-toolbar { gap: .15rem; }

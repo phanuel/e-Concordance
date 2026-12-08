@@ -1,6 +1,6 @@
-<aside id="study-panel" aria-label="Volet du carnet" hidden>
-    <div class="panel-top"><strong>Mon carnet</strong>
-        <button type="button" id="close-study-note" aria-label="Fermer le volet du carnet">Fermer</button>
+<section id="study-panel" aria-label="Note ouverte" hidden>
+    <div class="panel-top"><strong>Note ouverte</strong>
+        <button type="button" id="close-study-note" aria-label="Refermer la note">Fermer</button>
     </div>
     <p id="panel-status" role="status"></p>
     <h2 id="panel-heading" tabindex="-1"></h2>
@@ -27,4 +27,4 @@
         <h3>Passages associés</h3>
         <ol class="study-references"></ol>
     </section>
-</aside>
+</section>

@@ -27,12 +27,11 @@
         panel.dataset.activeNote = uuid;
         shell.querySelector('.chapter').dispatchEvent(new Event('study:active'));
     };
-    const reveal = (anchor) => {
-        const opening = panel.hidden;
-        opener = anchor ?? (panel.contains(document.activeElement) ? opener : document.activeElement);
+    const reveal = (anchor, trigger) => {
+        opener = trigger ?? anchor ?? (panel.contains(document.activeElement) ? opener : document.activeElement);
         panel.hidden = false;
         shell.classList.add('with-note');
-        if (opening && anchor) anchor.scrollIntoView({ block: 'center' });
+        shell.dispatchEvent(new CustomEvent('study:position', { detail: { anchor } }));
     };
     const close = () => {
         if (!canSwitch()) return;
@@ -45,7 +44,7 @@
         note = null;
         passages = [];
         markActive('');
-        (opener?.isConnected ? opener : document.querySelector('#annotate-selection'))?.focus({ preventScroll: true });
+        requestAnimationFrame(() => (opener?.isConnected ? opener : document.querySelector('#annotate-selection'))?.focus({ preventScroll: true }));
     };
     const showRefs = () => {
         const list = refs.querySelector('ol');
@@ -106,16 +105,21 @@
         if (!response.ok) throw new Error(result.errors?.join(' ') || 'La demande a échoué.');
         return result;
     };
-    const open = async ({ uuid, choices: matches, passage, anchor }) => {
+    const open = async ({ uuid, choices: matches, passage, anchor, trigger, editing = false }) => {
         const id = ++sequence;
-        reveal(anchor);
+        reveal(anchor, trigger);
         if (uuid) {
+            note = null;
+            setDirty(false);
+            markActive(uuid);
+            form.hidden = preview.hidden = refs.hidden = choices.hidden = true;
+            heading.textContent = '';
             fields.disabled = true;
             edit.disabled = trash.disabled = true;
             status.textContent = 'Chargement de la note…';
             try {
                 const { note: item } = await request(`${base}/${encodeURIComponent(uuid)}`);
-                if (id === sequence) showNote(item, false);
+                if (id === sequence) showNote(item, editing);
             } catch (error) {
                 if (id === sequence) status.textContent = error.message;
             } finally {
