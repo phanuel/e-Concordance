@@ -81,7 +81,7 @@ Les coordonnées de passage utilisent le livre, le chapitre, les versets, les
 positions de caractères UTF-16 du texte rendu et l’identifiant d’édition ; elles ne
 dépendent pas des identifiants auto-incrémentés du corpus.
 
-Appliquer la migration avant d’ouvrir les routes du carnet :
+Appliquer les migrations dans l’ordre avant d’ouvrir les routes du carnet :
 
 ```sh
 php spark migrate
@@ -95,13 +95,22 @@ Les formulaires de modification, création, suppression, connexion et import
 utilisent CSRF ; les mots de passe sont hachés et les tentatives de connexion et
 d’inscription sont limitées.
 
-Ce premier socle ne fournit pas encore la validation d’adresse e-mail, la
-récupération de mot de passe, la prévisualisation des conflits d’import ni la
-synchronisation hors ligne. Il doit être déployé uniquement avec HTTPS et une
-configuration de session sécurisée ; l’application CI2 historique n’est pas
-modifiée et ne donne pas accès à ces fonctions. Effectuer un export JSON avant
-toute opération de maintenance sur les tables `study_users`, `study_notes` et
-`study_note_passages`.
+La création du compte exige la confirmation de l’adresse e-mail ; l’envoi et la
+récupération de mot de passe utilisent le SMTP configuré dans `.env`. Les liens
+sont temporaires et à usage unique. L’import présente les ajouts, doublons,
+conflits et références dont l’édition n’est pas disponible, puis demande une
+confirmation ; les conflits peuvent être conservés ou remplacés. L’index est
+recherchable et paginé. Les suppressions vont dans une corbeille restaurable,
+et les références de notes supprimées ne sont plus affichées dans le lecteur.
+Le numéro de révision prépare une future synchronisation, mais aucune fonction
+hors ligne ou PWA n’est encore fournie.
+
+Déployer uniquement avec HTTPS, une configuration de session sécurisée et un
+SMTP fonctionnel ; exécuter `php spark concordance:preflight` pour contrôler
+la présence des migrations. L’application CI2 historique n’est pas modifiée et
+ne donne pas accès à ces fonctions. Effectuer un export JSON avant toute
+opération de maintenance sur les tables `study_users`, `study_account_tokens`,
+`study_notes` et `study_note_passages`.
 
 Seules les balises HTML produites par le lecteur OSIS sont rendues ; les textes
 et les attributs sont échappés. Les accents et crochets sont conservés. La mise en évidence

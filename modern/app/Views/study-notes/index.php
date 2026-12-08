@@ -3,6 +3,7 @@
 <h1>Mon carnet d’étude</h1>
 <nav class="section-nav" aria-label="Actions du carnet">
     <a href="<?= esc(site_url('notes/new?kind=topic'), 'attr') ?>">Créer un sujet</a>
+    <a href="<?= esc(site_url('notes/trash'), 'attr') ?>">Corbeille</a>
     <a href="<?= esc(site_url('notes/export'), 'attr') ?>">Exporter mon carnet (JSON)</a>
     <a href="<?= esc(site_url('notes/export/markdown'), 'attr') ?>">Exporter en Markdown</a>
     <form class="nav-logout" method="post" action="<?= esc(site_url('account/logout'), 'attr') ?>">
@@ -16,11 +17,21 @@
 <?php if (isset($errors) && $errors !== []): ?>
     <div role="alert"><ul><?php foreach ($errors as $error): ?><li><?= esc($error) ?></li><?php endforeach ?></ul></div>
 <?php endif ?>
+<?php $flashError = session()->getFlashdata('error') ?>
+<?php if (is_string($flashError) && $flashError !== ''): ?><p role="alert"><?= esc($flashError) ?></p><?php endif ?>
+<form class="study-search" method="get" action="<?= esc(site_url('notes'), 'attr') ?>">
+    <label for="notes-query">Rechercher dans mes titres, notes et extraits</label>
+    <div><input id="notes-query" type="search" name="q" maxlength="100" value="<?= esc($searchQuery, 'attr') ?>">
+        <button type="submit">Rechercher</button>
+        <?php if ($searchQuery !== ''): ?><a href="<?= esc(site_url('notes'), 'attr') ?>">Effacer</a><?php endif ?>
+    </div>
+</form>
+<p class="study-count"><?= (int) $total ?> résultat(s)<?= $total > 50 ? ' · page ' . (int) $page . ' sur ' . (int) $pages : '' ?></p>
 <section aria-labelledby="topics-heading">
     <h2 id="topics-heading">Index des sujets</h2>
     <?php $topics = array_values(array_filter($notes, static fn (array $note): bool => $note['kind'] === 'topic')); ?>
     <?php if ($topics === []): ?>
-        <p>Vos sujets bibliques apparaîtront ici.</p>
+        <p><?= $searchQuery === '' ? 'Vos sujets bibliques apparaîtront ici.' : 'Aucun sujet trouvé pour cette recherche.' ?></p>
     <?php else: ?>
         <ul class="study-index">
         <?php foreach ($topics as $note): ?>
@@ -34,7 +45,7 @@
     <h2 id="passage-notes-heading">Notes de passage</h2>
     <?php $passageNotes = array_values(array_filter($notes, static fn (array $note): bool => $note['kind'] === 'passage')); ?>
     <?php if ($passageNotes === []): ?>
-        <p>Vos notes liées à un passage apparaîtront ici.</p>
+        <p><?= $searchQuery === '' ? 'Vos notes liées à un passage apparaîtront ici.' : 'Aucune note de passage trouvée pour cette recherche.' ?></p>
     <?php else: ?>
         <ul class="study-index">
         <?php foreach ($passageNotes as $note): ?>
@@ -48,9 +59,19 @@
         </ul>
     <?php endif ?>
 </section>
+<?php if ($pages > 1): ?>
+    <nav class="section-nav" aria-label="Pages du carnet">
+        <?php if ($page > 1): ?>
+            <a href="<?= esc(site_url('notes') . '?' . http_build_query(['q' => $searchQuery, 'page' => $page - 1]), 'attr') ?>">Page précédente</a>
+        <?php endif ?>
+        <?php if ($page < $pages): ?>
+            <a href="<?= esc(site_url('notes') . '?' . http_build_query(['q' => $searchQuery, 'page' => $page + 1]), 'attr') ?>">Page suivante</a>
+        <?php endif ?>
+    </nav>
+<?php endif ?>
 <section aria-labelledby="import-heading">
     <h2 id="import-heading">Importer un carnet</h2>
-    <p>Les notes déjà présentes portant le même identifiant sont ignorées ; le même fichier peut être importé plusieurs fois sans créer de doublons.</p>
+    <p>Un aperçu vous permet de vérifier les ajouts, les doublons, les conflits et les éditions qui ne sont pas disponibles.</p>
     <form method="post" enctype="multipart/form-data" action="<?= esc(site_url('notes/import'), 'attr') ?>">
         <?= csrf_field() ?>
         <label>Fichier JSON (5 Mo maximum)

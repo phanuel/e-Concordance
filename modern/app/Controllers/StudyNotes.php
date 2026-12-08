@@ -19,9 +19,22 @@ final class StudyNotes extends BaseController
 
     public function index(): ResponseInterface
     {
+        $query = $this->request->getGet('q');
+        $query = is_string($query) ? mb_substr(trim($query), 0, 100) : '';
+        $page = $this->request->getGet('page');
+        $page = is_string($page) && ctype_digit($page) ? max(1, (int) $page) : 1;
+        $listing = (new StudyNoteRepository())->listing($this->userId(), $query, $page);
+        $listing['notes'] = $this->withBookNames($listing['notes']);
         return $this->page('study-notes/index', [
-            'notes' => $this->withBookNames((new StudyNoteRepository())->all($this->userId())),
+            ...$listing, 'searchQuery' => $query,
         ], 'Mon carnet d’étude');
+    }
+
+    public function trash(): ResponseInterface
+    {
+        return $this->page('study-notes/trash', [
+            'notes' => $this->withBookNames((new StudyNoteRepository())->trashed($this->userId())),
+        ], 'Corbeille du carnet');
     }
 
     public function newNote(): ResponseInterface
@@ -158,8 +171,20 @@ final class StudyNotes extends BaseController
 
     public function delete(string $uuid): ResponseInterface
     {
-        (new StudyNoteRepository())->delete($this->userId(), $this->uuid($uuid));
-        return redirect()->to(site_url('notes'));
+        $deleted = (new StudyNoteRepository())->delete($this->userId(), $this->uuid($uuid));
+        return redirect()->to(site_url('notes'))->with(
+            $deleted ? 'message' : 'error',
+            $deleted ? 'Note déplacée dans la corbeille.' : 'Cette note n’a pas pu être déplacée.',
+        );
+    }
+
+    public function restore(string $uuid): ResponseInterface
+    {
+        $restored = (new StudyNoteRepository())->restore($this->userId(), $this->uuid($uuid));
+        return redirect()->to(site_url('notes/trash'))->with(
+            $restored ? 'message' : 'error',
+            $restored ? 'Note restaurée dans le carnet.' : 'Cette note n’a pas pu être restaurée.',
+        );
     }
 
     public function export(): ResponseInterface
@@ -211,27 +236,36 @@ final class StudyNotes extends BaseController
 
     public function import(): ResponseInterface
     {
+        session()->remove('study_import_preview');
         $file = $this->request->getFile('file');
         $errors = [];
-        $imported = 0;
         if ($file === null || ! $file->isValid() || $file->getSize() > 5 * 1024 * 1024) {
             $errors[] = 'Choisissez un fichier JSON valide de 5 Mo maximum.';
         } else {
             try {
-                $payload = json_decode(file_get_contents($file->getTempName()), true, 64, JSON_THROW_ON_ERROR);
+                $contents = file_get_contents($file->getTempName());
+                if (! is_string($contents)) {
+                    throw new InvalidArgumentException('Le fichier n’a pas pu être lu.');
+                }
+                $payload = json_decode($contents, true, 64, JSON_THROW_ON_ERROR);
                 if (! is_array($payload) || ($payload['format'] ?? null) !== 'e-concordance-study-notes'
                     || ($payload['version'] ?? null) !== 1 || ! is_array($payload['notes'] ?? null)
-                    || ! array_is_list($payload['notes']) || count($payload['notes']) > 5000) {
+                    || ! array_is_list($payload['notes']) || count($payload['notes']) > 1000) {
                     throw new InvalidArgumentException('Le format ou la version du fichier n’est pas reconnu.');
                 }
                 $validated = [];
                 $seen = [];
+                $passageCount = 0;
                 foreach ($payload['notes'] as $entry) {
                     if (! is_array($entry) || ! is_string($entry['uuid'] ?? null)
                         || ! is_string($entry['kind'] ?? null) || ! is_string($entry['title'] ?? null)
                         || ! is_string($entry['body'] ?? null) || ! is_array($entry['passages'] ?? null)
                         || ! array_is_list($entry['passages']) || count($entry['passages']) > 100) {
                         throw new InvalidArgumentException('Une entrée du carnet est invalide.');
+                    }
+                    $passageCount += count($entry['passages']);
+                    if ($passageCount > 10000) {
+                        throw new InvalidArgumentException('Le fichier contient trop de passages à traiter.');
                     }
                     if (! $this->isUuid($entry['uuid'])) {
                         throw new InvalidArgumentException('Une note contient un identifiant invalide.');
@@ -253,26 +287,97 @@ final class StudyNotes extends BaseController
                     if ($entryErrors !== []) {
                         throw new InvalidArgumentException(implode(' ', $entryErrors));
                     }
-                    $validated[] = [$uuid, $entry['kind'], trim($entry['title']), $entry['body'], $passages];
+                    $validated[] = [
+                        'uuid' => $uuid, 'kind' => $entry['kind'], 'title' => trim($entry['title']),
+                        'body' => $entry['body'], 'passages' => $passages,
+                    ];
                 }
                 $repository = new StudyNoteRepository();
-                foreach ($validated as [$uuid, $kind, $title, $body, $passages]) {
-                    if ($repository->find($this->userId(), $uuid) === null) {
-                        $repository->save($this->userId(), $uuid, $kind, $title, $body, $passages);
-                        $imported++;
-                    }
+                $current = $repository->findByUuids($this->userId(), array_column($validated, 'uuid'));
+                $preview = [];
+                foreach ($validated as $entry) {
+                    $existing = $current[$entry['uuid']] ?? null;
+                    $preview[] = [
+                        ...$entry,
+                        'status' => $existing === null ? 'new'
+                            : ($existing['deleted_at'] !== null ? 'trashed'
+                                : ($this->sameNote($existing, $entry) ? 'identical' : 'conflict')),
+                        'unavailable_references' => count(array_filter(
+                            $entry['passages'],
+                            fn (array $passage): bool => ! $this->passageAvailable($passage),
+                        )),
+                    ];
                 }
+                session()->set('study_import_preview', ['expires' => time() + 900, 'notes' => $preview]);
+                return $this->page('study-notes/import-preview', [
+                    'preview' => $preview,
+                    'counts' => [
+                        'new' => count(array_filter($preview, static fn (array $item): bool => $item['status'] === 'new')),
+                        'identical' => count(array_filter($preview, static fn (array $item): bool => $item['status'] === 'identical')),
+                        'conflict' => count(array_filter($preview, static fn (array $item): bool => in_array($item['status'], ['conflict', 'trashed'], true))),
+                        'unavailable' => array_sum(array_column($preview, 'unavailable_references')),
+                    ],
+                    'errors' => [],
+                ], 'Vérifier l’import du carnet');
             } catch (JsonException | InvalidArgumentException $exception) {
                 $errors[] = 'Import impossible : ' . $exception->getMessage();
             }
         }
         if ($errors !== []) {
+            $listing = (new StudyNoteRepository())->listing($this->userId(), '', 1);
             return $this->page('study-notes/index', [
-                'notes' => $this->withBookNames((new StudyNoteRepository())->all($this->userId())),
-                'errors' => $errors, 'imported' => 0,
+                ...$listing, 'notes' => $this->withBookNames($listing['notes']),
+                'searchQuery' => '', 'errors' => $errors,
             ], 'Mon carnet d’étude', 422);
         }
-        return redirect()->to(site_url('notes'))->with('message', $imported . ' note(s) importée(s). Les notes déjà présentes ont été ignorées.');
+        return redirect()->to(site_url('notes'))->with('error', 'Import impossible.');
+    }
+
+    public function confirmImport(): ResponseInterface
+    {
+        $preview = session()->get('study_import_preview');
+        if (! is_array($preview) || ! is_int($preview['expires'] ?? null)
+            || $preview['expires'] < time() || ! is_array($preview['notes'] ?? null)) {
+            session()->remove('study_import_preview');
+            return redirect()->to(site_url('notes'))->with('error', 'L’aperçu a expiré. Sélectionnez de nouveau le fichier.');
+        }
+        $overwrite = $this->request->getPost('conflicts') === 'replace';
+        $repository = new StudyNoteRepository();
+        $uuids = array_column($preview['notes'], 'uuid');
+        $current = $repository->findByUuids($this->userId(), $uuids);
+        $added = 0;
+        $replaced = 0;
+        $skipped = 0;
+        $db = db_connect();
+        $db->transBegin();
+        try {
+            foreach ($preview['notes'] as $entry) {
+                $existing = $current[$entry['uuid']] ?? null;
+                if ($existing === null) {
+                    $repository->save($this->userId(), $entry['uuid'], $entry['kind'], $entry['title'], $entry['body'], $entry['passages']);
+                    $added++;
+                } elseif ($existing['deleted_at'] === null && $this->sameNote($existing, $entry)) {
+                    $skipped++;
+                } elseif ($overwrite) {
+                    $repository->save($this->userId(), $entry['uuid'], $entry['kind'], $entry['title'], $entry['body'], $entry['passages']);
+                    $replaced++;
+                } else {
+                    $skipped++;
+                }
+            }
+            if ($db->transStatus() === false) {
+                throw new \RuntimeException('Unable to persist the imported study notes.');
+            }
+            $db->transCommit();
+        } catch (\Throwable $exception) {
+            $db->transRollback();
+            throw $exception;
+        }
+        session()->remove('study_import_preview');
+        return redirect()->to(site_url('notes'))->with(
+            'message',
+            $added . ' ajoutée(s), ' . $replaced . ' remplacée(s), ' . $skipped . ' ignorée(s).',
+        );
     }
 
     private function postPassage(): ?array
@@ -418,6 +523,52 @@ final class StudyNotes extends BaseController
             }
         }
         return true;
+    }
+
+    private function sameNote(array $existing, array $incoming): bool
+    {
+        return $existing['kind'] === $incoming['kind']
+            && $existing['title'] === $incoming['title']
+            && $existing['body'] === $incoming['body']
+            && array_map($this->canonicalPassage(...), $existing['passages'])
+                === array_map($this->canonicalPassage(...), $incoming['passages']);
+    }
+
+    private function canonicalPassage(array $passage): array
+    {
+        return [
+            'edition_id' => $passage['edition_id'], 'book_identifier' => $passage['book_identifier'],
+            'chapter' => (int) $passage['chapter'], 'start_verse' => (int) $passage['start_verse'],
+            'end_verse' => (int) $passage['end_verse'], 'start_offset' => (int) $passage['start_offset'],
+            'end_offset' => (int) $passage['end_offset'], 'excerpt' => $passage['excerpt'],
+        ];
+    }
+
+    private function passageAvailable(array $passage): bool
+    {
+        $edition = $passage['edition_id'];
+        if (! isset(config(\Config\BibleEditions::class)->sources[$edition])) {
+            return false;
+        }
+        $repository = new BibleRepository(null, $edition);
+        $bookKey = $edition . ':' . $passage['book_identifier'];
+        if (! array_key_exists($bookKey, $this->bookValidationCache)) {
+            $this->bookValidationCache[$bookKey] = $repository->book($passage['book_identifier']);
+        }
+        $book = $this->bookValidationCache[$bookKey];
+        if ($book === null) {
+            return false;
+        }
+        $verseKey = $bookKey . ':' . $passage['chapter'];
+        if (! isset($this->verseValidationCache[$verseKey])) {
+            $verses = array_column(
+                $repository->chapter((int) $book['bible_book_id'], $passage['chapter']),
+                'verse',
+            );
+            $this->verseValidationCache[$verseKey] = array_map('intval', $verses);
+        }
+        return in_array($passage['start_verse'], $this->verseValidationCache[$verseKey], true)
+            && in_array($passage['end_verse'], $this->verseValidationCache[$verseKey], true);
     }
 
     private function newUuid(): string

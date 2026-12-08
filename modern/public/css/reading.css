@@ -881,6 +881,42 @@ nav.page-pager {
     margin: .75rem 0;
 }
 
+.study-search {
+    max-width: 42rem;
+    margin: 1.5rem 0;
+}
+
+.study-search > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    margin-top: .35rem;
+}
+
+.study-search input {
+    flex: 1 1 14rem;
+}
+
+.import-summary {
+    display: grid;
+    grid-template-columns: minmax(12rem, 1fr) auto;
+    max-width: 34rem;
+    gap: .3rem 1rem;
+}
+
+.import-summary dt,
+.import-summary dd {
+    margin: 0;
+    padding: .3rem 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.import-summary dd {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
 .study-count {
     display: block;
     color: var(--muted);

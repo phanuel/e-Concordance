@@ -59,6 +59,12 @@ final class Preflight extends BaseCommand
                 }
                 $songSchema = $db->fieldExists('lyrics_status', 'songs') && $db->tableExists('song_resources');
                 $check($songSchema, 'Song edition schema migrated');
+                $studySchema = $db->tableExists('study_users') && $db->tableExists('study_account_tokens')
+                    && $db->tableExists('study_notes') && $db->tableExists('study_note_passages')
+                    && $db->fieldExists('email_verified_at', 'study_users')
+                    && $db->fieldExists('deleted_at', 'study_notes')
+                    && $db->fieldExists('revision', 'study_notes');
+                $check($studySchema, 'Study notebook, account recovery and note lifecycle schema migrated');
                 if ($songSchema) {
                     $missingLyrics = $db->query(
                         "SELECT COUNT(*) AS count FROM songs s

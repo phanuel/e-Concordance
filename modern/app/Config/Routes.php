@@ -31,18 +31,25 @@ $routes->get('bible/read/(:segment)/(:num)', 'Bible::read/$1/$2');
 $routes->get('bible/read/(:segment)/(:num)/(:num)', 'Bible::read/$1/$2/$3');
 $routes->match(['get', 'post'], 'account/register', 'Account::register', ['filter' => 'csrf']);
 $routes->match(['get', 'post'], 'account/login', 'Account::login', ['filter' => 'csrf']);
+$routes->match(['get', 'post'], 'account/forgot', 'Account::forgot', ['filter' => 'csrf']);
+$routes->match(['get', 'post'], 'account/resend-verification', 'Account::resendVerification', ['filter' => 'csrf']);
+$routes->match(['get', 'post'], 'account/reset/(:segment)', 'Account::reset/$1', ['filter' => 'csrf']);
+$routes->match(['get', 'post'], 'account/verify/(:segment)', 'Account::verify/$1', ['filter' => 'csrf']);
 $routes->post('account/logout', 'Account::logout', ['filter' => 'csrf']);
 $routes->group('notes', ['filter' => 'auth'], static function ($routes): void {
     $routes->get('/', 'StudyNotes::index');
+    $routes->get('trash', 'StudyNotes::trash');
     $routes->get('new', 'StudyNotes::newNote');
     $routes->get('export', 'StudyNotes::export');
     $routes->get('export/markdown', 'StudyNotes::exportMarkdown');
     $routes->post('import', 'StudyNotes::import', ['filter' => 'csrf']);
+    $routes->post('import/confirm', 'StudyNotes::confirmImport', ['filter' => 'csrf']);
     $routes->post('create', 'StudyNotes::create', ['filter' => 'csrf']);
     $routes->post('attach/(:segment)', 'StudyNotes::attach/$1', ['filter' => 'csrf']);
     $routes->get('(:segment)', 'StudyNotes::show/$1');
     $routes->post('(:segment)/save', 'StudyNotes::save/$1', ['filter' => 'csrf']);
     $routes->post('(:segment)/delete', 'StudyNotes::delete/$1', ['filter' => 'csrf']);
+    $routes->post('(:segment)/restore', 'StudyNotes::restore/$1', ['filter' => 'csrf']);
 });
 foreach (['read' => 'read', 'readall' => 'readAll', 'readAll' => 'readAll'] as $path => $method) {
     $routes->get('songs/' . $path . '/(:segment)', 'Songs::' . $method . '/$1');

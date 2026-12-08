@@ -19,6 +19,7 @@ final class StudyNoteRepository
     public function all(int $userId): array
     {
         $notes = $this->db->table('study_notes')->where('user_id', $userId)
+            ->where('deleted_at', null)
             ->orderBy('kind')->orderBy('title')->get()->getResultArray();
         if ($notes === []) {
             return [];
@@ -44,6 +45,7 @@ final class StudyNoteRepository
             ->select('p.*, n.kind, n.title')
             ->join('study_notes n', 'n.user_id = p.user_id AND n.note_uuid = p.note_uuid')
             ->where('p.user_id', $userId)->where('p.edition_id', $edition)
+            ->where('n.deleted_at', null)
             ->where('p.book_identifier', $book)->where('p.chapter', $chapter)
             ->orderBy('p.start_verse')->orderBy('p.start_offset')
             ->get()->getResultArray();
@@ -53,7 +55,8 @@ final class StudyNoteRepository
     public function topics(int $userId): array
     {
         return $this->db->table('study_notes')->select('note_uuid, title')
-            ->where('user_id', $userId)->where('kind', 'topic')->orderBy('updated_at', 'DESC')
+            ->where('user_id', $userId)->where('kind', 'topic')->where('deleted_at', null)
+            ->orderBy('updated_at', 'DESC')
             ->limit(100)
             ->get()->getResultArray();
     }
@@ -62,11 +65,33 @@ final class StudyNoteRepository
     public function find(int $userId, string $uuid): ?array
     {
         $note = $this->db->table('study_notes')->where('user_id', $userId)
-            ->where('note_uuid', $uuid)->get()->getRowArray();
+            ->where('note_uuid', $uuid)->where('deleted_at', null)->get()->getRowArray();
         if ($note !== null) {
             $note['passages'] = $this->passages($userId, $uuid);
         }
         return $note;
+    }
+
+    /** @param list<string> $uuids @return array<string, array<string, mixed>> */
+    public function findByUuids(int $userId, array $uuids): array
+    {
+        if ($uuids === []) {
+            return [];
+        }
+        $notes = $this->db->table('study_notes')->where('user_id', $userId)
+            ->whereIn('note_uuid', $uuids)->get()->getResultArray();
+        $passages = $this->db->table('study_note_passages')->where('user_id', $userId)
+            ->whereIn('note_uuid', $uuids)->orderBy('passage_id')->get()->getResultArray();
+        $byNote = [];
+        foreach ($passages as $passage) {
+            $byNote[$passage['note_uuid']][] = $passage;
+        }
+        $result = [];
+        foreach ($notes as $note) {
+            $note['passages'] = $byNote[$note['note_uuid']] ?? [];
+            $result[$note['note_uuid']] = $note;
+        }
+        return $result;
     }
 
     /** @param list<array<string, mixed>> $passages */
@@ -83,8 +108,11 @@ final class StudyNoteRepository
             ];
             if ($existing === null) {
                 $record['created_at'] = $now;
+                $record['revision'] = 1;
                 $this->db->table('study_notes')->insert($record);
             } else {
+                $record['revision'] = (int) $existing['revision'] + 1;
+                $record['deleted_at'] = null;
                 $this->db->table('study_notes')->where('user_id', $userId)
                     ->where('note_uuid', $uuid)->update($record);
                 $this->db->table('study_note_passages')->where('user_id', $userId)
@@ -112,7 +140,76 @@ final class StudyNoteRepository
 
     public function delete(int $userId, string $uuid): bool
     {
-        return $this->db->table('study_notes')->where('user_id', $userId)->where('note_uuid', $uuid)->delete();
+        $builder = $this->db->table('study_notes')->where('user_id', $userId)
+            ->where('note_uuid', $uuid)->where('deleted_at', null);
+        $builder->set('revision', 'revision + 1', false);
+        return $builder->update(['deleted_at' => date('Y-m-d H:i:s')]) && $this->db->affectedRows() === 1;
+    }
+
+    public function restore(int $userId, string $uuid): bool
+    {
+        $builder = $this->db->table('study_notes')->where('user_id', $userId)
+            ->where('note_uuid', $uuid)->where('deleted_at IS NOT NULL', null, false);
+        $builder->set('revision', 'revision + 1', false);
+        return $builder->update(['deleted_at' => null]);
+    }
+
+    /** @return array{notes: list<array<string, mixed>>, total: int, pages: int, page: int} */
+    public function listing(int $userId, string $query, int $page, int $perPage = 50): array
+    {
+        $builder = $this->db->table('study_notes')->where('user_id', $userId)->where('deleted_at', null);
+        if ($query !== '') {
+            $passageMatches = $this->db->table('study_note_passages')->select('note_uuid')
+                ->where('user_id', $userId)->like('excerpt', $query);
+            $builder->groupStart()->like('title', $query)->orLike('body', $query)
+                ->orWhereIn('note_uuid', $passageMatches)->groupEnd();
+        }
+        $total = $builder->countAllResults(false);
+        $pages = max(1, (int) ceil($total / $perPage));
+        $page = min(max(1, $page), $pages);
+        $rows = $builder->orderBy('kind')->orderBy('title')
+            ->limit($perPage, ($page - 1) * $perPage)->get()->getResultArray();
+        if ($rows === []) {
+            return ['notes' => [], 'total' => $total, 'pages' => $pages, 'page' => $page];
+        }
+        $uuids = array_column($rows, 'note_uuid');
+        $passages = $this->db->table('study_note_passages')->where('user_id', $userId)
+            ->whereIn('note_uuid', $uuids)->orderBy('passage_id')->get()->getResultArray();
+        $byNote = [];
+        foreach ($passages as $passage) {
+            $byNote[$passage['note_uuid']][] = $passage;
+        }
+        foreach ($rows as &$row) {
+            $row['passages'] = $byNote[$row['note_uuid']] ?? [];
+        }
+        unset($row);
+        return [
+            'notes' => $rows, 'total' => $total,
+            'pages' => $pages, 'page' => $page,
+        ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function trashed(int $userId): array
+    {
+        $notes = $this->db->table('study_notes')->where('user_id', $userId)
+            ->where('deleted_at IS NOT NULL', null, false)->orderBy('deleted_at', 'DESC')
+            ->limit(100)->get()->getResultArray();
+        if ($notes === []) {
+            return [];
+        }
+        $uuids = array_column($notes, 'note_uuid');
+        $passages = $this->db->table('study_note_passages')->where('user_id', $userId)
+            ->whereIn('note_uuid', $uuids)->orderBy('passage_id')->get()->getResultArray();
+        $byNote = [];
+        foreach ($passages as $passage) {
+            $byNote[$passage['note_uuid']][] = $passage;
+        }
+        foreach ($notes as &$note) {
+            $note['passages'] = $byNote[$note['note_uuid']] ?? [];
+        }
+        unset($note);
+        return $notes;
     }
 
 }

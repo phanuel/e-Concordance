@@ -61,7 +61,7 @@
     <form method="post" action="<?= esc(site_url('notes/' . $note['note_uuid'] . '/delete'), 'attr') ?>"
           onsubmit="return confirm('Supprimer cette note ?')">
         <?= csrf_field() ?>
-        <button type="submit" class="button-danger">Supprimer cette note</button>
+        <button type="submit" class="button-danger">Mettre à la corbeille</button>
     </form>
 <?php endif ?>
 <?= $this->endSection() ?>

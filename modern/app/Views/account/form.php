@@ -1,6 +1,7 @@
 <?= $this->extend('layouts/main') ?>
 <?= $this->section('content') ?>
 <h1><?= $mode === 'register' ? 'Créer mon compte' : 'Connexion' ?></h1>
+<?php if (is_string($message) && $message !== ''): ?><p role="status"><?= esc($message) ?></p><?php endif ?>
 <?php if ($errors !== []): ?>
     <div role="alert"><ul><?php foreach ($errors as $error): ?><li><?= esc($error) ?></li><?php endforeach ?></ul></div>
 <?php endif ?>
@@ -28,5 +29,9 @@
     Déjà inscrit ? <a href="<?= esc(site_url('account/login'), 'attr') ?>">Se connecter</a>
 <?php else: ?>
     Nouveau carnet ? <a href="<?= esc(site_url('account/register'), 'attr') ?>">Créer un compte</a>
+    <span aria-hidden="true">·</span>
+    <a href="<?= esc(site_url('account/forgot'), 'attr') ?>">Mot de passe oublié ?</a>
+    <span aria-hidden="true">·</span>
+    <a href="<?= esc(site_url('account/resend-verification'), 'attr') ?>">Renvoyer le lien de confirmation</a>
 <?php endif ?></p>
 <?= $this->endSection() ?>
