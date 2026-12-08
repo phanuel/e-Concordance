@@ -47,6 +47,7 @@ final class BibleReadingTest extends CIUnitTestCase
             $result->assertStatus(200);
             $result->assertSee('Genèse 1', 'h1');
             $result->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+            $result->assertHeader('X-Offline-Cacheable', 'public');
             $body = $result->response()->getBody();
             $this->assertStringContainsString('rel="canonical" href="' . esc(site_url('bible/read'), 'attr') . '"', $body);
             $this->assertStringContainsString('rel="next" href="' . esc(site_url('bible/read/genese/2'), 'attr') . '"', $body);
@@ -77,6 +78,8 @@ final class BibleReadingTest extends CIUnitTestCase
         $this->assertStringNotContainsString('id="verse1" class="verse selected verse-number"', $body);
         $this->assertStringContainsString('rel="canonical" href="' . esc(site_url('bible/read'), 'attr') . '"', $body);
         $this->assertStringContainsString(esc(base_url('js/bible-reading.js'), 'attr'), $body);
+        $this->assertStringContainsString('rel="manifest"', $body);
+        $this->assertStringContainsString('id="save-offline-chapter"', $body);
     }
 
     public function testTextAndHeadingsAreEscapedWithoutLosingCharacters(): void
@@ -189,6 +192,10 @@ final class BibleReadingTest extends CIUnitTestCase
         foreach (['bible', 'bible/search', 'bible/read/genese/2', 'bible/read/genese/1/1'] as $path) {
             $this->assertStringContainsString(esc(BibleRepository::url($path, 'darby-revisee'), 'attr'), $body);
         }
+        $this->assertStringContainsString(
+            'data-offline-url="' . esc(BibleRepository::url('bible/read/genese/1', 'darby-revisee'), 'attr') . '"',
+            $body,
+        );
         $this->assertStringContainsString('rel="canonical" href="' . esc(BibleRepository::url('bible/read', 'darby-revisee'), 'attr') . '"', $body);
         $index = $this->get('/bible?version=darby-revisee')->response()->getBody();
         $this->assertStringContainsString(esc(BibleRepository::url('bible/read/genese', 'darby-revisee'), 'attr'), $index);

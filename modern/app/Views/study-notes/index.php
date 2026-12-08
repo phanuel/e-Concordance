@@ -51,8 +51,9 @@
         <?php foreach ($passageNotes as $note): ?>
             <li><a href="<?= esc(site_url('notes/' . $note['note_uuid']), 'attr') ?>"><?= esc($note['title']) ?></a>
                 <?php if (isset($note['passages'][0])): ?>
+                    <?php $passage = $note['passages'][0]; $endChapter = (int) ($passage['end_chapter'] ?? $passage['chapter']) ?>
                     <span class="study-count"><?= esc($note['passages'][0]['book_name'] ?? $note['passages'][0]['book_identifier']) ?>
-                        <?= (int) $note['passages'][0]['chapter'] ?>:<?= (int) $note['passages'][0]['start_verse'] ?>–<?= (int) $note['passages'][0]['end_verse'] ?></span>
+                        <?= (int) $passage['chapter'] ?>:<?= (int) $passage['start_verse'] ?>–<?= $endChapter === (int) $passage['chapter'] ? '' : $endChapter . ':' ?><?= (int) $passage['end_verse'] ?></span>
                 <?php endif ?>
             </li>
         <?php endforeach ?>

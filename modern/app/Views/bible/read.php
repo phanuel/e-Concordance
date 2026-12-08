@@ -37,6 +37,10 @@ $pager = [
         <?php if (is_string($studyMessage) && $studyMessage !== ''): ?><p role="status"><?= esc($studyMessage) ?></p><?php endif ?>
         <?php if (is_string($studyError) && $studyError !== ''): ?><p role="alert"><?= esc($studyError) ?></p><?php endif ?>
         <button type="button" id="annotate-selection">Annoter la sélection</button>
+        <button type="button" id="start-extended-selection">Commencer un passage sur plusieurs chapitres</button>
+        <button type="button" id="finish-extended-selection" hidden>Terminer la sélection ici</button>
+        <button type="button" id="cancel-extended-selection" hidden>Annuler le passage étendu</button>
+        <p>Sélectionnez le début, démarrez le passage étendu, puis naviguez vers son chapitre de fin.</p>
         <a href="<?= esc(site_url('notes/new?kind=topic'), 'attr') ?>">Créer un sujet</a>
         <?php if ($topics !== []): ?>
             <form id="link-topic-form" method="post" action="<?= esc(site_url('notes'), 'attr') ?>"
@@ -54,8 +58,10 @@ $pager = [
                 <?php foreach ([
                     'edition' => $edition, 'book' => $book['identifier'], 'chapter' => $chapter,
                 ] as $key => $value): ?>
-                    <input type="hidden" name="<?= esc($key, 'attr') ?>" value="<?= esc((string) $value, 'attr') ?>">
+                    <input type="hidden" name="<?= esc($key, 'attr') ?>" value="<?= esc((string) $value, 'attr') ?>"
+                           <?= $key === 'chapter' ? 'data-passage-field="chapter"' : '' ?>>
                 <?php endforeach ?>
+                <input type="hidden" name="end_chapter" data-passage-field="end_chapter">
                 <?php foreach (['start_verse', 'end_verse', 'start_offset', 'end_offset', 'excerpt'] as $key): ?>
                     <input type="hidden" name="<?= $key ?>" data-passage-field="<?= $key ?>">
                 <?php endforeach ?>
@@ -68,7 +74,8 @@ $pager = [
             <?= csrf_field() ?>
             <input type="hidden" name="edition" value="<?= esc($edition, 'attr') ?>">
             <input type="hidden" name="book" value="<?= esc($book['identifier'], 'attr') ?>">
-            <input type="hidden" name="chapter" value="<?= esc((string) $chapter, 'attr') ?>">
+            <input type="hidden" name="chapter" value="<?= esc((string) $chapter, 'attr') ?>" data-passage-field="chapter">
+            <input type="hidden" name="end_chapter" data-passage-field="end_chapter">
             <?php foreach (['start_verse', 'end_verse', 'start_offset', 'end_offset', 'excerpt'] as $key): ?>
                 <input type="hidden" name="<?= $key ?>" data-passage-field="<?= $key ?>">
             <?php endforeach ?>
@@ -98,7 +105,9 @@ $pager = [
         <button type="button" id="close-study-overlap">Fermer</button>
     </dialog>
 <?php endif ?>
-<div class="chapter" data-notes-url="<?= esc(site_url('notes'), 'attr') ?>">
+<div class="chapter" data-notes-url="<?= esc(site_url('notes'), 'attr') ?>"
+     data-book="<?= esc($book['identifier'], 'attr') ?>" data-edition="<?= esc($edition, 'attr') ?>"
+     data-chapter="<?= (int) $chapter ?>">
     <?= $chapterHtml ?>
 </div>
 <?php if ($isLoggedIn): ?>
@@ -109,4 +118,12 @@ $pager = [
 <?php if ($targetVerse !== null): ?>
     <script src="<?= esc(base_url('js/bible-reading.js'), 'attr') ?>" defer></script>
 <?php endif ?>
+<section class="offline-tools" aria-label="Lecture hors ligne">
+    <button type="button" id="save-offline-chapter" data-offline-url="<?= esc($offlineUrl, 'attr') ?>" hidden>
+        Enregistrer ce chapitre hors ligne
+    </button>
+    <button type="button" id="clear-offline-chapters" hidden>Effacer mes chapitres hors ligne</button>
+    <p>Les chapitres enregistrés sont conservés sur cet appareil sans vos annotations personnelles.</p>
+    <p id="offline-status" role="status" aria-live="polite"></p>
+</section>
 <?= $this->endSection() ?>

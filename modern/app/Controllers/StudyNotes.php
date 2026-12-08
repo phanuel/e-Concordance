@@ -213,8 +213,11 @@ final class StudyNotes extends BaseController
             $lines[] = $note['kind'] === 'topic' ? 'Sujet biblique' : 'Note de passage';
             $lines[] = '';
             foreach ($note['passages'] as $passage) {
+                $endChapter = (int) ($passage['end_chapter'] ?? $passage['chapter']);
                 $reference = $passage['book_name'] . ' ' . $passage['chapter'] . ':'
-                    . $passage['start_verse'] . '–' . $passage['end_verse'];
+                        . $passage['start_verse'] . '–'
+                        . ($endChapter === (int) $passage['chapter'] ? '' : $endChapter . ':')
+                        . $passage['end_verse'];
                 $lines[] = '- ' . $reference . ' (' . $passage['edition_id'] . ')';
                 if ($passage['excerpt'] !== '') {
                     $lines[] = '  > ' . str_replace("\n", "\n  > ", $passage['excerpt']);
@@ -386,7 +389,8 @@ final class StudyNotes extends BaseController
         $present = false;
         foreach ([
             'edition_id' => 'edition', 'book_identifier' => 'book', 'chapter' => 'chapter',
-            'start_verse' => 'start_verse', 'end_verse' => 'end_verse', 'start_offset' => 'start_offset',
+            'end_chapter' => 'end_chapter', 'start_verse' => 'start_verse', 'end_verse' => 'end_verse',
+            'start_offset' => 'start_offset',
             'end_offset' => 'end_offset', 'excerpt' => 'excerpt',
         ] as $key => $field) {
             $value = $this->request->getPost($field);
@@ -417,8 +421,11 @@ final class StudyNotes extends BaseController
             throw new InvalidArgumentException('Les coordonnées du passage sont incomplètes.');
         }
         $result = ['edition_id' => $edition, 'book_identifier' => $book, 'excerpt' => $excerpt];
-        foreach (['chapter', 'start_verse', 'end_verse', 'start_offset', 'end_offset'] as $key) {
+        foreach (['chapter', 'end_chapter', 'start_verse', 'end_verse', 'start_offset', 'end_offset'] as $key) {
             $value = $input[$key] ?? null;
+            if ($key === 'end_chapter' && $value === null) {
+                $value = $input['chapter'] ?? null;
+            }
             if (! (is_int($value) || (is_string($value) && ctype_digit($value)))) {
                 throw new InvalidArgumentException('Les coordonnées du passage sont invalides.');
             }
@@ -461,10 +468,15 @@ final class StudyNotes extends BaseController
             || ! preg_match('/\A[a-z0-9-]{1,100}\z/', $passage['book_identifier'])
             || ! is_string($passage['excerpt'] ?? null) || mb_strlen($passage['excerpt']) > 20000
             || ($passage['chapter'] ?? 0) < 1 || ($passage['chapter'] ?? 0) > 200
-            || ($passage['start_verse'] ?? 0) < 1 || ($passage['end_verse'] ?? 0) < $passage['start_verse']
+            || ($passage['end_chapter'] ?? 0) < ($passage['chapter'] ?? 0)
+            || ($passage['end_chapter'] ?? 0) > 200
+            || ($passage['start_verse'] ?? 0) < 1 || ($passage['end_verse'] ?? 0) < 1
+            || (($passage['chapter'] ?? 0) === ($passage['end_chapter'] ?? 0)
+                && ($passage['end_verse'] ?? 0) < ($passage['start_verse'] ?? 0))
             || ($passage['start_verse'] ?? 0) > 255 || ($passage['end_verse'] ?? 0) > 255
             || ($passage['start_offset'] ?? -1) < 0 || ($passage['end_offset'] ?? -1) < 0
-            || (($passage['start_verse'] ?? 0) === ($passage['end_verse'] ?? 0)
+            || (($passage['chapter'] ?? 0) === ($passage['end_chapter'] ?? 0)
+                && ($passage['start_verse'] ?? 0) === ($passage['end_verse'] ?? 0)
                 && ($passage['end_offset'] ?? 0) <= ($passage['start_offset'] ?? 0))
             || ($passage['start_offset'] ?? 0) > 100000 || ($passage['end_offset'] ?? 0) > 100000) {
             return false;
@@ -481,16 +493,23 @@ final class StudyNotes extends BaseController
         if ($book === null) {
             return true;
         }
-        if ($passage['chapter'] > (int) $book['chapters']) {
+        if ($passage['end_chapter'] > (int) $book['chapters']) {
             return false;
         }
-        $verseKey = $bookKey . ':' . $passage['chapter'];
-        if (! isset($this->verseValidationCache[$verseKey])) {
-            $verses = array_column($repository->chapter((int) $book['bible_book_id'], $passage['chapter']), 'verse');
-            $this->verseValidationCache[$verseKey] = array_map('intval', $verses);
+        foreach ([
+            [$passage['chapter'], $passage['start_verse']],
+            [$passage['end_chapter'], $passage['end_verse']],
+        ] as [$chapter, $verse]) {
+            $verseKey = $bookKey . ':' . $chapter;
+            if (! isset($this->verseValidationCache[$verseKey])) {
+                $verses = array_column($repository->chapter((int) $book['bible_book_id'], (int) $chapter), 'verse');
+                $this->verseValidationCache[$verseKey] = array_map('intval', $verses);
+            }
+            if (! in_array($verse, $this->verseValidationCache[$verseKey], true)) {
+                return false;
+            }
         }
-        return in_array($passage['start_verse'], $this->verseValidationCache[$verseKey], true)
-            && in_array($passage['end_verse'], $this->verseValidationCache[$verseKey], true);
+        return true;
     }
 
     private function stringPost(string $key): string
@@ -515,7 +534,7 @@ final class StudyNotes extends BaseController
     private function samePassage(array $first, array $second): bool
     {
         foreach ([
-            'edition_id', 'book_identifier', 'chapter', 'start_verse', 'end_verse',
+            'edition_id', 'book_identifier', 'chapter', 'end_chapter', 'start_verse', 'end_verse',
             'start_offset', 'end_offset',
         ] as $key) {
             if ((string) ($first[$key] ?? '') !== (string) ($second[$key] ?? '')) {
@@ -538,7 +557,8 @@ final class StudyNotes extends BaseController
     {
         return [
             'edition_id' => $passage['edition_id'], 'book_identifier' => $passage['book_identifier'],
-            'chapter' => (int) $passage['chapter'], 'start_verse' => (int) $passage['start_verse'],
+            'chapter' => (int) $passage['chapter'], 'end_chapter' => (int) ($passage['end_chapter'] ?? $passage['chapter']),
+            'start_verse' => (int) $passage['start_verse'],
             'end_verse' => (int) $passage['end_verse'], 'start_offset' => (int) $passage['start_offset'],
             'end_offset' => (int) $passage['end_offset'], 'excerpt' => $passage['excerpt'],
         ];
@@ -559,16 +579,23 @@ final class StudyNotes extends BaseController
         if ($book === null) {
             return false;
         }
-        $verseKey = $bookKey . ':' . $passage['chapter'];
-        if (! isset($this->verseValidationCache[$verseKey])) {
-            $verses = array_column(
-                $repository->chapter((int) $book['bible_book_id'], $passage['chapter']),
-                'verse',
-            );
-            $this->verseValidationCache[$verseKey] = array_map('intval', $verses);
+        foreach ([
+            [(int) $passage['chapter'], (int) $passage['start_verse']],
+            [(int) ($passage['end_chapter'] ?? $passage['chapter']), (int) $passage['end_verse']],
+        ] as [$chapter, $verse]) {
+            if ($chapter > (int) $book['chapters']) {
+                return false;
+            }
+            $verseKey = $bookKey . ':' . $chapter;
+            if (! isset($this->verseValidationCache[$verseKey])) {
+                $verses = array_column($repository->chapter((int) $book['bible_book_id'], $chapter), 'verse');
+                $this->verseValidationCache[$verseKey] = array_map('intval', $verses);
+            }
+            if (! in_array($verse, $this->verseValidationCache[$verseKey], true)) {
+                return false;
+            }
         }
-        return in_array($passage['start_verse'], $this->verseValidationCache[$verseKey], true)
-            && in_array($passage['end_verse'], $this->verseValidationCache[$verseKey], true);
+        return true;
     }
 
     private function newUuid(): string
@@ -619,7 +646,8 @@ final class StudyNotes extends BaseController
     {
         return [
             'edition' => $passage['edition_id'], 'book' => $passage['book_identifier'],
-            'chapter' => (int) $passage['chapter'], 'start_verse' => (int) $passage['start_verse'],
+            'chapter' => (int) $passage['chapter'], 'end_chapter' => (int) ($passage['end_chapter'] ?? $passage['chapter']),
+            'start_verse' => (int) $passage['start_verse'],
             'end_verse' => (int) $passage['end_verse'], 'start_offset' => (int) $passage['start_offset'],
             'end_offset' => (int) $passage['end_offset'], 'excerpt' => $passage['excerpt'],
         ];

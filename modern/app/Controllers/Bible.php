@@ -90,12 +90,16 @@ final class Bible extends BaseController
         return $this->response
             ->setHeader('X-Robots-Tag', 'noindex, nofollow')
             ->setHeader('Cache-Control', $isLoggedIn ? 'private, no-store' : 'public')
+            ->setHeader('X-Offline-Cacheable', $isLoggedIn ? 'private' : 'public')
             ->setBody(view('bible/read', [
                 'book' => $book,
                 'chapter' => $chapterNumber,
                 'verses' => $verses,
                 'targetVerse' => $targetVerse,
                 'edition' => $edition, 'editions' => $editions, 'editionInfo' => $editionInfo,
+                'offlineUrl' => BibleRepository::url(
+                    'bible/read/' . $identifier . '/' . $chapterNumber, $edition,
+                ),
                 'chapterHtml' => (new OsisChapter($xml))->render(
                     'bible/read/' . $identifier . '/' . $chapterNumber, $targetVerse, $edition,
                 ),

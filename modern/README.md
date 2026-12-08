@@ -102,8 +102,13 @@ conflits et références dont l’édition n’est pas disponible, puis demande 
 confirmation ; les conflits peuvent être conservés ou remplacés. L’index est
 recherchable et paginé. Les suppressions vont dans une corbeille restaurable,
 et les références de notes supprimées ne sont plus affichées dans le lecteur.
-Le numéro de révision prépare une future synchronisation, mais aucune fonction
-hors ligne ou PWA n’est encore fournie.
+Les passages peuvent traverser plusieurs chapitres d’un même livre ; la
+sélection du début est conservée pendant la navigation jusqu’au chapitre de fin.
+Une PWA permet d’enregistrer jusqu’à 200 chapitres bibliques par appareil.
+Le cache hors ligne ne contient que des pages de lecture publiques, sans
+annotations ni notes privées ; les notes ne sont pas modifiables ou synchronisées
+hors ligne. Le numéro de révision prépare une future synchronisation, qui n’est
+pas encore fournie.
 
 Déployer uniquement avec HTTPS, une configuration de session sécurisée et un
 SMTP fonctionnel ; exécuter `php spark concordance:preflight` pour contrôler

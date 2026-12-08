@@ -11,13 +11,14 @@
     <?php if ($note['note_uuid'] !== ''): ?>
         <input type="hidden" name="passages" value="<?= esc(json_encode(array_map(static fn (array $p): array => [
             'edition_id' => $p['edition_id'], 'book_identifier' => $p['book_identifier'],
-            'chapter' => (int) $p['chapter'], 'start_verse' => (int) $p['start_verse'], 'end_verse' => (int) $p['end_verse'],
+            'chapter' => (int) $p['chapter'], 'end_chapter' => (int) ($p['end_chapter'] ?? $p['chapter']),
+            'start_verse' => (int) $p['start_verse'], 'end_verse' => (int) $p['end_verse'],
             'start_offset' => (int) $p['start_offset'], 'end_offset' => (int) $p['end_offset'], 'excerpt' => $p['excerpt'],
         ], $note['passages']), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), 'attr') ?>">
     <?php else: ?>
         <?php $passageDraft = $note['passages'][0] ?? null ?>
         <?php foreach ([
-            'edition' => 'edition', 'book' => 'book', 'chapter' => 'chapter',
+            'edition' => 'edition', 'book' => 'book', 'chapter' => 'chapter', 'end_chapter' => 'end_chapter',
             'start_verse' => 'start_verse', 'end_verse' => 'end_verse',
             'start_offset' => 'start_offset', 'end_offset' => 'end_offset', 'excerpt' => 'excerpt',
         ] as $field => $queryKey): ?>
@@ -49,7 +50,9 @@
                     'bible/read/' . $passage['book_identifier'] . '/' . $passage['chapter'] . '/' . $passage['start_verse'],
                     $passage['edition_id'],
                 ), 'attr') ?>">
-                    <?= esc($passage['book_name'] ?? $passage['book_identifier']) ?> <?= (int) $passage['chapter'] ?>:<?= (int) $passage['start_verse'] ?>–<?= (int) $passage['end_verse'] ?>
+                    <?php $endChapter = (int) ($passage['end_chapter'] ?? $passage['chapter']) ?>
+                    <?= esc($passage['book_name'] ?? $passage['book_identifier']) ?>
+                    <?= (int) $passage['chapter'] ?>:<?= (int) $passage['start_verse'] ?>–<?= $endChapter === (int) $passage['chapter'] ? '' : $endChapter . ':' ?><?= (int) $passage['end_verse'] ?>
                 </a>
                 <?php if ($passage['excerpt'] !== ''): ?><blockquote><?= esc($passage['excerpt']) ?></blockquote><?php endif ?>
             </li>

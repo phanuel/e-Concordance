@@ -3,11 +3,13 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#243b5a">
     <meta name="robots" content="noindex, nofollow">
     <title><?= esc($title) ?> — e-Concordance</title>
     <?php if (isset($canonical)): ?>
         <link rel="canonical" href="<?= esc(site_url($canonical), 'attr') ?>">
     <?php endif ?>
+    <link rel="manifest" href="<?= esc(base_url('manifest.webmanifest'), 'attr') ?>">
     <link rel="stylesheet" href="<?= esc(base_url('css/reading.css'), 'attr') ?>">
 </head>
 <body>
@@ -50,5 +52,6 @@
         <p>e-Concordance <span aria-hidden="true">·</span> Version de préproduction — migration en cours</p>
         <a href="#contenu">Retour en haut</a>
     </footer>
+    <script src="<?= esc(base_url('js/pwa.js'), 'attr') ?>" defer></script>
 </body>
 </html>

@@ -46,7 +46,8 @@ final class StudyNoteRepository
             ->join('study_notes n', 'n.user_id = p.user_id AND n.note_uuid = p.note_uuid')
             ->where('p.user_id', $userId)->where('p.edition_id', $edition)
             ->where('n.deleted_at', null)
-            ->where('p.book_identifier', $book)->where('p.chapter', $chapter)
+            ->where('p.book_identifier', $book)->where('p.chapter <=', $chapter)
+            ->where('p.end_chapter >=', $chapter)
             ->orderBy('p.start_verse')->orderBy('p.start_offset')
             ->get()->getResultArray();
     }
@@ -122,7 +123,8 @@ final class StudyNoteRepository
                 $this->db->table('study_note_passages')->insert([
                     'user_id' => $userId, 'note_uuid' => $uuid,
                     'edition_id' => $passage['edition_id'], 'book_identifier' => $passage['book_identifier'],
-                    'chapter' => $passage['chapter'], 'start_verse' => $passage['start_verse'],
+                    'chapter' => $passage['chapter'], 'end_chapter' => $passage['end_chapter'] ?? $passage['chapter'],
+                    'start_verse' => $passage['start_verse'],
                     'end_verse' => $passage['end_verse'], 'start_offset' => $passage['start_offset'],
                     'end_offset' => $passage['end_offset'], 'excerpt' => $passage['excerpt'],
                     'created_at' => $now,

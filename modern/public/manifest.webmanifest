@@ -1,0 +1,19 @@
+{
+  "name": "e-Concordance — lecture biblique",
+  "short_name": "e-Concordance",
+  "description": "Lecture de la Bible, avec accès hors ligne aux chapitres enregistrés.",
+  "lang": "fr",
+  "start_url": "./bible/read",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#243b5a",
+  "icons": [
+    {
+      "src": "images/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -176,14 +176,14 @@ class ContentSecurityPolicy extends BaseConfig
     public $objectSrc = 'self';
 
     /**
-     * @var list<string>|string|null
-     */
-    public $manifestSrc;
-
-    /**
      * @var list<string>|string
      */
-    public array|string $workerSrc = [];
+    public $manifestSrc = 'self';
+
+    /**
+     * Restricts which origins can load web workers, including service workers.
+     */
+    public array|string $workerSrc = 'self';
 
     /**
      * Limits the kinds of plugins a page may invoke.
