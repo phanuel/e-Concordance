@@ -703,6 +703,25 @@ nav.page-pager {
     vertical-align: super;
 }
 
+.chapter .citation-marker {
+    display: inline-block;
+    min-height: 0;
+    min-width: 1.4em;
+    padding: .1em .22em;
+    border: 0;
+    background: transparent;
+    color: #536677;
+    font: inherit;
+    font-size: .75em;
+    line-height: 1;
+    vertical-align: super;
+    cursor: pointer;
+    user-select: none;
+}
+.citation-marker::before { content: '↗'; }
+.citation-marker:hover, .citation-marker:focus-visible { color: var(--ink); background: #e6edf2; }
+.study-citation { text-decoration: underline dotted; text-underline-offset: .15em; }
+
 .poetry-line {
     padding-left: 1.5rem;
     text-indent: -1.5rem;

@@ -87,6 +87,7 @@ $pager = [
     </div>
     <?php if ($isLoggedIn): ?>
         <script type="application/json" id="study-annotations"><?= json_encode($annotations, JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+        <script type="application/json" id="study-citations"><?= json_encode($citations, JSON_THROW_ON_ERROR | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
     <?php endif ?>
     <?= view('layouts/pager', $pager) ?>
     <details class="number-picker">

@@ -1,4 +1,5 @@
 import { appendPassage, samePassage, studyRequest } from './study-request.js';
+import { renderCitations } from './study-citations.js';
 
 (() => {
     const panel = document.querySelector('#study-panel');
@@ -69,6 +70,9 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         }
         refs.hidden = !passages.length;
     };
+    const showBody = (item) => renderCitations(panel.querySelector('#study-body'),
+        item.body || 'Cette note ne contient pas encore de texte.', item.citations ?? [], shell.querySelector('.chapter').dataset.edition);
+    document.addEventListener('reader:chapter', () => { if (note && !preview.hidden) showBody(note); });
     const showNote = (item, editing) => {
         const highlight = item.kind === 'highlight';
         note = item;
@@ -91,13 +95,13 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         if (highlight) form.elements.color.value = item.color;
         addPassage.hidden = !item.uuid || (!highlight && item.kind !== 'topic');
         addPassage.textContent = highlight ? 'Remplacer par la sélection' : 'Ajouter la sélection à ce sujet';
-        panel.querySelector('#study-body').textContent = item.body || 'Cette note ne contient pas encore de texte.';
+        showBody(item);
         status.textContent = '';
         showRefs();
         panel.scrollTop = 0;
         (highlight ? form.elements.color : editing ? form.elements.body : heading).focus({ preventScroll: true });
     };
-    const open = async ({ uuid, choices: matches, passage, anchor, trigger, editing = false }) => {
+    const open = async ({ uuid, choices: matches, heading: choiceHeading, passage, anchor, trigger, editing = false }) => {
         const id = ++sequence;
         reveal(anchor, trigger);
         if (uuid) {
@@ -124,7 +128,7 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
             setDirty(false);
             form.hidden = preview.hidden = refs.hidden = true;
             status.textContent = '';
-            heading.textContent = 'Annotations sur ce passage';
+            heading.textContent = choiceHeading ?? 'Annotations sur ce passage';
             choices.replaceChildren();
             for (const match of matches) {
                 const li = document.createElement('li'), button = document.createElement('button');
@@ -152,7 +156,7 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
     });
     document.addEventListener('click', (event) => {
         const target = event.target;
-        if (panel.hidden || panel.contains(target) || target.closest('[data-note-ids], .margin-note button, #annotate-selection, #new-study-topic, #reader-topic, #finish-extended-selection')) return;
+        if (panel.hidden || panel.contains(target) || target.closest('[data-note-ids], .citation-marker, .study-citation, .margin-note button, #annotate-selection, #new-study-topic, #reader-topic, #finish-extended-selection')) return;
         // Selecting a reference or navigating the reader must not abandon an open editor.
         if (!form.hidden && (target.closest('#reader-jump, .edition-picker, .reader-toolbar a, .page-pager, .number-picker, .verse-number')
             || (note?.kind === 'highlight' && target.closest('.reader-options'))

@@ -18,7 +18,7 @@ final class OsisChapter
     private bool $inNote = false;
     private bool $inChapterTitle = false;
     private string $path = '';
-    private ?int $target = null;
+    private array $targets = [];
     private string $edition = 'darby';
 
     public static function document(string $xml): DOMDocument
@@ -66,7 +66,7 @@ final class OsisChapter
         return $texts;
     }
 
-    public function render(string $chapterPath, ?int $target = null, string $edition = 'darby'): string
+    public function render(string $chapterPath, array $targets = [], string $edition = 'darby'): string
     {
         $this->active = null;
         $this->number = 0;
@@ -75,7 +75,7 @@ final class OsisChapter
         $this->inNote = false;
         $this->inChapterTitle = false;
         $this->path = $chapterPath;
-        $this->target = $target;
+        $this->targets = array_fill_keys($targets, true);
         $this->edition = $edition;
         $html = $this->children($this->chapter);
         if ($this->active !== null) {
@@ -112,7 +112,7 @@ final class OsisChapter
             $html = esc($text);
             if (! $this->inNote && $this->active !== null) {
                 $html = '<span data-verse="' . $this->number . '"'
-                    . ($this->number === $this->target ? ' class="selected"' : '') . '>' . $html . '</span>';
+                    . (isset($this->targets[$this->number]) ? ' class="selected"' : '') . '>' . $html . '</span>';
             }
             return $html;
         }
@@ -141,7 +141,7 @@ final class OsisChapter
                 $this->active = $start;
                 $this->number = (int) $number;
                 $this->texts[$this->number] = '';
-                $class = 'verse' . ($this->number === $this->target ? ' selected' : '');
+                $class = 'verse' . (isset($this->targets[$this->number]) ? ' selected' : '');
                 return '<a id="verse' . $this->number . '" class="' . $class . ' verse-number" href="'
                     . esc($this->path === '' ? '#verse' . $number : BibleRepository::url($this->path . '/' . $number, $this->edition), 'attr')
                     . '" aria-label="Verset ' . $number . '">' . esc($number) . '</a> ';

@@ -43,6 +43,17 @@
     <button type="submit">Enregistrer</button>
 </form>
 <?php endif ?>
+<?php if ($errors === [] && ! empty($note['citations'])): ?>
+    <?php $edition = $note['passages'][0]['edition_id'] ?? config(\Config\BibleEditions::class)->defaultEdition ?>
+    <nav aria-label="Références citées">
+        <strong>Références citées :</strong>
+        <?php foreach ($note['citations'] as $citation): ?>
+            <?php if ($citation['edition'] === $edition): ?>
+                <a href="<?= esc($citation['url'], 'attr') ?>"><?= esc(mb_substr($note['body'], $citation['start'], $citation['end'] - $citation['start'])) ?></a>
+            <?php endif ?>
+        <?php endforeach ?>
+    </nav>
+<?php endif ?>
 <?php if ($note['passages'] !== []): ?>
     <section aria-labelledby="references-heading">
         <h2 id="references-heading">Passages associés</h2>

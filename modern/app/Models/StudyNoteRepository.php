@@ -12,10 +12,12 @@ final class StudyNoteRepository
     public const HIGHLIGHT_COLORS = ['yellow' => 'Jaune', 'green' => 'Vert', 'blue' => 'Bleu', 'pink' => 'Rose', 'orange' => 'Orange'];
 
     private BaseConnection $db;
+    private StudyCitationRepository $citations;
 
     public function __construct(?BaseConnection $db = null)
     {
         $this->db = $db ?? Database::connect();
+        $this->citations = new StudyCitationRepository($this->db);
     }
 
     /** @return list<array<string, mixed>> */
@@ -44,7 +46,7 @@ final class StudyNoteRepository
     /** @return list<array<string, mixed>> */
     public function forChapter(int $userId, string $edition, string $book, int $chapter): array
     {
-        return $this->db->table('study_note_passages p')
+        $rows = $this->db->table('study_note_passages p')
             ->select('p.note_uuid, p.edition_id, p.book_identifier, p.chapter, p.end_chapter,
                 p.start_verse, p.end_verse, p.start_offset, p.end_offset, n.kind, n.title, n.highlight_color AS color')
             ->select("CASE WHEN n.kind = 'highlight' THEN LEFT(p.excerpt, 61) ELSE LEFT(n.body, 241) END AS preview", false)
@@ -55,6 +57,16 @@ final class StudyNoteRepository
             ->where('p.end_chapter >=', $chapter)
             ->orderBy('p.start_verse')->orderBy('p.start_offset')->orderBy('p.passage_id')
             ->get()->getResultArray();
+        $links = $this->citations->outgoing($userId, array_unique(array_column($rows, 'note_uuid')), $edition);
+        foreach ($rows as &$row) {
+            $row['citations'] = $links[$row['note_uuid']] ?? [];
+        }
+        return $rows;
+    }
+
+    public function citedInChapter(int $userId, string $edition, string $book, int $chapter): array
+    {
+        return $this->citations->incoming($userId, $edition, $book, $chapter);
     }
 
     /** @return list<array<string, string>> */
@@ -73,6 +85,7 @@ final class StudyNoteRepository
         $note = $this->db->table('study_notes')->where('user_id', $userId)
             ->where('note_uuid', $uuid)->where('deleted_at', null)->get()->getRowArray();
         if ($note !== null) {
+            $note['citations'] = $this->citations->outgoing($userId, [$uuid])[$uuid] ?? [];
             $note['passages'] = $this->db->table('study_note_passages')->where('user_id', $userId)
                 ->where('note_uuid', $uuid)->orderBy('passage_id')->get()->getResultArray();
         }
@@ -136,6 +149,9 @@ final class StudyNoteRepository
                     'end_offset' => $passage['end_offset'], 'excerpt' => $passage['excerpt'],
                     'created_at' => $now,
                 ]);
+            }
+            if ($kind !== 'highlight' || ($existing !== null && $existing['kind'] !== 'highlight')) {
+                $this->citations->replace($userId, $uuid, $body);
             }
             if ($this->db->transStatus() === false) {
                 throw new RuntimeException('Unable to persist study note.');

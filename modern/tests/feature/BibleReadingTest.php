@@ -95,6 +95,91 @@ final class BibleReadingTest extends CIUnitTestCase
         return (int) $db->insertID();
     }
 
+    public function testTypedCitationsLinkExactVersesWithoutChangingTheNoteOrItsPassages(): void
+    {
+        $db = Database::connect('tests');
+        BibleReadingFixture::load($db, true);
+        $db->transBegin();
+        try {
+            $owner = $this->addStudyUser('citations');
+            $this->withSession(['study_user_id' => $owner])->withHeaders(['X-Requested-With' => 'XMLHttpRequest']);
+            $body = 'Étude : Mat 18:20. Jean 1:1-10, puis Mat 18:20;23. Jean 1:10-11 n’existe pas.';
+            $response = $this->post('/notes/create', [csrf_token() => csrf_hash(), 'kind' => 'topic', 'body' => $body]);
+            $response->assertStatus(200);
+            $note = json_decode($response->response()->getBody(), true, 16, JSON_THROW_ON_ERROR)['note'];
+            $this->assertSame($body, $note['body']);
+            $this->assertSame([], $note['passages']);
+            foreach (['darby', 'darby-revisee'] as $edition) {
+                $links = array_values(array_filter($note['citations'], static fn ($c) => $c['edition'] === $edition));
+                $this->assertSame([[20], range(1, 10), [20, 23]], array_column($links, 'verses'));
+                foreach ($links as $c) {
+                    $url = substr($c['url'], strlen(site_url()));
+                    $html = $this->get($url)->response()->getBody();
+                    preg_match_all('/id="verse(\d+)" class="verse selected verse-number"/', $html, $matches);
+                    $this->assertSame($c['verses'], array_map('intval', $matches[1]));
+                    $this->assertSame($edition === 'darby-revisee', str_contains($html, 'Révision fictive :'));
+                }
+            }
+            $normalChapter = $this->get('/bible/read/matthieu/18');
+            $normalChapter->assertHeader('X-Offline-Cacheable', 'private');
+            preg_match('~id="study-citations">([^<]+)</script>~', $normalChapter->response()->getBody(), $m);
+            $this->assertEqualsCanonicalizing([[20], [20, 23]], array_column(json_decode($m[1], true, 16, JSON_THROW_ON_ERROR), 'verses'));
+            $public = $this->withSession([])->get('/bible/read/matthieu/18/20?verses=20%2C23');
+            $public->assertHeader('X-Offline-Cacheable', 'public');
+            $this->assertStringNotContainsString('study-citations', $public->response()->getBody());
+            $this->assertStringNotContainsString($note['uuid'], $public->response()->getBody());
+        } finally {
+            $db->transRollback();
+        }
+    }
+
+    public function testCitationIndexTracksOnlyTheOwnersLiveTextAndNeverLinksATruncatedPreview(): void
+    {
+        $db = Database::connect('tests');
+        $db->transBegin();
+        try {
+            $repo = new StudyNoteRepository($db);
+            $a = $this->addStudyUser('source');
+            $b = $this->addStudyUser('independant');
+            $uuid = '00000000-0000-4000-8000-000000000003';
+            $passage = [['edition_id' => 'darby', 'book_identifier' => 'genese', 'chapter' => 2, 'start_verse' => 1,
+                'end_verse' => 1, 'start_offset' => 0, 'end_offset' => 5, 'excerpt' => 'Texte']];
+            $repo->save($a, $uuid, 'passage', 'Source A', 'Gn 1:1 ' . str_repeat('é', 230) . ' Gn 1:2', $passage);
+            $repo->save($b, $uuid, 'topic', 'Source B', 'Gn 1:2', []);
+            $cited = static fn ($id) => $repo->citedInChapter($id, 'darby', 'genese', 1);
+            $this->assertCount(1, $repo->forChapter($a, 'darby', 'genese', 2)[0]['citations']);
+            $this->assertEqualsCanonicalizing([[1], [2]], array_column($cited($a), 'verses'));
+            $this->assertSame([['uuid' => $uuid, 'title' => 'Source B', 'verses' => [2]]], $cited($b));
+            $repo->save($a, $uuid, 'passage', 'Source A', 'Gn 1:1', $passage);
+            $this->assertSame([[1]], array_column($cited($a), 'verses'));
+            $repo->delete($a, $uuid);
+            $this->assertSame([], $cited($a));
+            $this->assertSame([[2]], array_column($cited($b), 'verses'));
+            $repo->restore($a, $uuid);
+            $this->assertSame([[1]], array_column($cited($a), 'verses'));
+            // Import can replace an existing UUID, including with another kind of item.
+            $replace = function (string $kind, string $body) use ($a, $uuid, $passage): void {
+                $this->withSession(['study_user_id' => $a, 'study_import_preview' => [
+                    'expires' => time() + 600, 'notes' => [[
+                        'uuid' => $uuid, 'kind' => $kind, 'title' => '', 'body' => $body,
+                        'color' => $kind === 'highlight' ? 'green' : null,
+                        'passages' => $kind === 'highlight' ? $passage : [],
+                    ]],
+                ]])->post('/notes/import/confirm', [csrf_token() => csrf_hash(), 'conflicts' => 'replace'])
+                    ->assertRedirectTo(site_url('notes'));
+            };
+            $replace('highlight', '');
+            $this->assertSame([], $cited($a));
+            $replace('topic', 'Relire Gn 1:1-2.');
+            $this->assertSame([[1, 2]], array_column($cited($a), 'verses'));
+            $export = json_decode($this->get('/notes/export')->response()->getBody(), true, 16, JSON_THROW_ON_ERROR);
+            $this->assertSame('Relire Gn 1:1-2.', $export['notes'][0]['body']);
+            $this->assertArrayNotHasKey('citations', $export['notes'][0]);
+        } finally {
+            $db->transRollback();
+        }
+    }
+
     public function testOpeningAnAnnotatedNoteShowsOnlyItsOwnersPassage(): void
     {
         $db = Database::connect('tests');
@@ -330,6 +415,9 @@ final class BibleReadingTest extends CIUnitTestCase
             ['/bible/read/genese/1/3'],
             ['/bible/read/genese/1/256'],
             ['/bible/read/genese/1/1/extra'],
+            ['/bible/read/genese/1/1?verses=1,3'],
+            ['/bible/read/genese/1/2?verses=1-2'],
+            ['/bible/read/genese/1/2?verses=2-1'],
         ];
     }
 

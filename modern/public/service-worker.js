@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'e-concordance-static-v5';
+const STATIC_CACHE = 'e-concordance-static-v6';
 const BIBLE_CACHE = 'e-concordance-bible-v1';
 const MAX_SAVED_CHAPTERS = 200;
 const STATIC_ASSETS = [
@@ -20,6 +20,7 @@ const chapterCacheUrl = (url) => {
     if (!match) return null;
     const canonical = new URL(url.href);
     canonical.pathname = `${match[1]}/${match[2] || 'genese'}/${match[3] || '1'}`;
+    canonical.searchParams.delete('verses');
     return canonical;
 };
 

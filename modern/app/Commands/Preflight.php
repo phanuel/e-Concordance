@@ -61,6 +61,7 @@ final class Preflight extends BaseCommand
                 $check($songSchema, 'Song edition schema migrated');
                 $studySchema = $db->tableExists('study_users') && $db->tableExists('study_account_tokens')
                     && $db->tableExists('study_notes') && $db->tableExists('study_note_passages')
+                    && $db->tableExists('study_note_citations')
                     && $db->fieldExists('email_verified_at', 'study_users')
                     && $db->fieldExists('deleted_at', 'study_notes')
                     && $db->fieldExists('revision', 'study_notes')

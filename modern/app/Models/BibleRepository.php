@@ -77,9 +77,11 @@ final class BibleRepository
         return $edition;
     }
 
-    public static function url(string $path, string $edition): string
+    public static function url(string $path, string $edition, array $query = []): string
     {
-        return site_url($path) . ($edition === config(BibleEditions::class)->defaultEdition
-            ? '' : '?' . http_build_query(['version' => $edition]));
+        if ($edition !== config(BibleEditions::class)->defaultEdition) {
+            $query = ['version' => $edition] + $query;
+        }
+        return site_url($path) . ($query === [] ? '' : '?' . http_build_query($query));
     }
 }

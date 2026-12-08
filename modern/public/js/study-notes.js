@@ -1,4 +1,5 @@
 import { createStudyMargin } from './study-margin.js';
+import { renderCitedVerses } from './study-citations.js';
 import { appendPassage, samePassage, studyRequest } from './study-request.js';
 
 (() => {
@@ -27,6 +28,7 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         const book = chapter.dataset.book;
         const number = Number(chapter.dataset.chapter);
         let annotations = JSON.parse(data.textContent);
+        let citations = JSON.parse(page.querySelector('#study-citations').textContent);
         const spans = new Map();
         for (const span of chapter.querySelectorAll('[data-verse]')) {
             const verse = Number(span.dataset.verse);
@@ -232,6 +234,7 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
                 }
             }
             margin.setPassages(chapter, anchors);
+            renderCitedVerses(chapter, citations, open);
             markActive();
         };
         render();
@@ -250,7 +253,10 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         chapter.addEventListener('study:saved', ({ detail: note }) => {
             const preview = Array.from(note.body).slice(0, 241).join('');
             annotations = annotations.filter((a) => a.note_uuid !== note.uuid)
-                .concat(note.passages.map((p) => ({ ...p, note_uuid: note.uuid, kind: note.kind, title: note.title, label: note.label, color: note.color, preview })));
+                .concat(note.passages.map((p) => ({ ...p, note_uuid: note.uuid, kind: note.kind, title: note.title, label: note.label, color: note.color, preview, citations: note.citations })));
+            citations = citations.filter((c) => c.uuid !== note.uuid).concat(note.citations
+                .filter((c) => c.edition === edition && c.book === book && c.chapter === number)
+                .map((c) => ({ uuid: note.uuid, title: note.label, verses: c.verses })));
             if (note.kind === 'topic') {
                 const option = [...topics.options].find((o) => o.value === note.uuid);
                 if (option) option.textContent = note.label;
@@ -260,6 +266,7 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         });
         chapter.addEventListener('study:removed', ({ detail: uuid }) => {
             annotations = annotations.filter((a) => a.note_uuid !== uuid);
+            citations = citations.filter((c) => c.uuid !== uuid);
             [...topics.options].find((o) => o.value === uuid)?.remove();
             render();
         });

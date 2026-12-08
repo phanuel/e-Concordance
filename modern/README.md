@@ -95,6 +95,20 @@ Le menu **Notes** donne accès aux sujets et aux sélections
 inter-chapitres. Pour relier un passage à un sujet existant, ouvrir le sujet,
 choisir **Modifier**, sélectionner le texte puis **Ajouter la sélection**.
 
+Dans le texte d’une note ou d’un sujet, écrire par exemple `Mat 18:20`,
+`Jean 1:1-10` ou `Mat 18:20;23`. Une fois la note enregistrée, la référence
+devient un lien dans la marge et dans la note ouverte. Le dernier exemple vise
+**seulement les versets 20 et 23**. Les noms complets et abrégés, les espaces,
+les variantes comme `Mt. 18,20`, `Jn1.1–10` et les listes de versets du même
+chapitre sont reconnus. Une référence inexistante dans l’édition lue reste
+du texte. Cliquer sur un lien garde la note à côté du passage.
+
+Une petite flèche **↗** près du numéro d’un verset indique qu’une de vos notes
+le cite, même en arrivant par l’index de la Bible. Elle ouvre la note, ou permet
+de choisir si plusieurs notes citent ce verset. Ce repère privé est distinct
+d’un surlignage ; il disparaît si la citation est retirée ou la note mise à la
+corbeille. Le texte saisi reste inchangé à l’édition et à l’export.
+
 Pour marquer un passage sans écrire, sélectionner le texte, choisir une couleur
 (jaune, vert, bleu, rose ou orange), puis cliquer sur **Surligner**. Pour le
 modifier, cliquer sur le texte coloré. Choisir une autre couleur, ou sélectionner
@@ -142,8 +156,13 @@ php spark migrate
 Utiliser un compte de migration après sauvegarde. Le compte SQL du site
 peut rester en lecture seule sur le corpus biblique et les cantiques. En plus
 de la lecture, le carnet nécessite `INSERT, UPDATE` sur `study_users` et
-`study_notes`, et `INSERT, DELETE` sur `study_account_tokens` et
-`study_note_passages`. Aucun droit de modification du schéma n'est nécessaire
+`study_notes`, et `INSERT, DELETE` sur `study_account_tokens`,
+`study_note_passages` et `study_note_citations`. La migration `AddStudyNoteCitations`
+indexe aussi les notes existantes (y compris celles restaurables), sans les
+modifier. Elle s’applique après l’import des éditions bibliques. Les éditions
+et versets sont vérifiés à l’indexation ; la lecture d’un chapitre interroge
+l’index de l’utilisateur, sans reparcourir le carnet.
+Aucun droit de modification du schéma n'est nécessaire
 au fonctionnement du site.
 
 Le carnet offre un index des sujets, l’export JSON versionné
@@ -181,7 +200,7 @@ SMTP fonctionnel ; exécuter `php spark concordance:preflight` pour contrôler
 la présence des migrations. L’application CI2 historique n’est pas modifiée et
 ne donne pas accès à ces fonctions. Effectuer un export JSON avant toute
 opération de maintenance sur les tables `study_users`, `study_account_tokens`,
-`study_notes` et `study_note_passages`.
+`study_notes`, `study_note_passages` et `study_note_citations`.
 
 Seules les balises HTML produites par le lecteur OSIS sont rendues ; les textes
 et les attributs sont échappés. Les accents et crochets sont conservés. La mise en évidence

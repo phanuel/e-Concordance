@@ -679,6 +679,7 @@ final class StudyNotes extends BaseController
                 $payload['note'] = [
                     'uuid' => $note['note_uuid'], 'kind' => $note['kind'], 'title' => $note['title'], 'body' => $note['body'],
                     'label' => study_label($note),
+                    'citations' => $note['citations'] ?? [],
                     ...($note['kind'] === 'highlight' ? ['color' => $note['highlight_color']] : []),
                     'passages' => array_map(fn (array $p): array => $this->canonicalPassage($p) + [
                         'book_name' => $p['book_name'], 'reader_url' => $p['reader_url'],

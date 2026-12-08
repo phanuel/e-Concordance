@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Models\BibleRepository;
 use App\Models\StudyNoteRepository;
 use App\Libraries\OsisChapter;
+use App\Libraries\BibleReference;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\ResponseInterface;
 
@@ -69,10 +70,15 @@ final class Bible extends BaseController
                 ->setBody(view('bible/unavailable'));
         }
 
-        if ($targetVerse !== null && ! in_array($targetVerse, array_map(
-            static fn (array $row): int => (int) $row['verse'],
-            $verses,
-        ), true)) {
+        $selection = $targetVerse === null ? [] : [$targetVerse];
+        $spec = $this->request->getGet('verses');
+        if ($spec !== null) {
+            $selection = is_string($spec) && strlen($spec) <= 1024 ? BibleReference::verseNumbers($spec) : [];
+            if ($selection === [] || $selection[0] !== $targetVerse) {
+                throw PageNotFoundException::forPageNotFound();
+            }
+        }
+        if (array_diff($selection, array_column($verses, 'verse')) !== []) {
             throw PageNotFoundException::forPageNotFound();
         }
 
@@ -82,11 +88,13 @@ final class Bible extends BaseController
 
         $studyUserId = session()->get('study_user_id');
         $annotations = [];
+        $citations = [];
         $topics = [];
         $isLoggedIn = is_int($studyUserId) || (is_string($studyUserId) && ctype_digit($studyUserId));
         if ($isLoggedIn) {
             $studyNotes = new StudyNoteRepository();
             $annotations = $studyNotes->forChapter((int) $studyUserId, $edition, $identifier, $chapterNumber);
+            $citations = $studyNotes->citedInChapter((int) $studyUserId, $edition, $identifier, $chapterNumber);
             foreach ($annotations as $i => $entry) {
                 $annotations[$i]['label'] = study_label($entry);
             }
@@ -107,9 +115,9 @@ final class Bible extends BaseController
                     'bible/read/' . $identifier . '/' . $chapterNumber, $edition,
                 ),
                 'chapterHtml' => (new OsisChapter($xml))->render(
-                    'bible/read/' . $identifier . '/' . $chapterNumber, $targetVerse, $edition,
+                    'bible/read/' . $identifier . '/' . $chapterNumber, $selection, $edition,
                 ),
-                'annotations' => $annotations, 'topics' => $topics,
+                'annotations' => $annotations, 'topics' => $topics, 'citations' => $citations, 'verseSpec' => $spec,
                 'isLoggedIn' => $isLoggedIn,
                 'canonical' => $canonical . ($edition === config(\Config\BibleEditions::class)->defaultEdition
                     ? '' : '?' . http_build_query(['version' => $edition])),

@@ -1,3 +1,5 @@
+import { renderCitations } from './study-citations.js';
+
 // The rail is outside the scripture DOM: selecting or copying verses never includes a personal note.
 export function createStudyMargin(rail) {
     const shell = rail.closest('#reader-shell');
@@ -87,8 +89,12 @@ export function createStudyMargin(rail) {
                 title.textContent = note.title || 'Lire la note';
                 title.setAttribute('aria-label', `Lire : ${note.label}, verset ${verse}`);
                 const body = document.createElement('p');
-                const chars = Array.from(note.preview);
-                body.textContent = chars.length > 240 ? chars.slice(0, 240).join('') + '…' : note.preview;
+                renderCitations(body, note.preview, note.citations, chapter.dataset.edition, 240);
+                body.addEventListener('click', (event) => {
+                    if (panel.hidden && event.target.closest('a') && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                        document.dispatchEvent(new CustomEvent('study:open', { detail: { uuid: note.note_uuid, anchor, trigger: title } }));
+                    }
+                });
                 const edit = document.createElement('button');
                 edit.type = 'button';
                 edit.className = 'margin-edit';

@@ -7,7 +7,7 @@ use LogicException;
 
 final class BibleReadingFixture
 {
-    public static function load(BaseConnection $db): void
+    public static function load(BaseConnection $db, bool $withCitations = false): void
     {
         if ($db->database !== 'econcordance_read_tests' || $db->DBPrefix !== '') {
             throw new LogicException('Bible fixtures require the dedicated econcordance_read_tests database without a prefix.');
@@ -22,7 +22,8 @@ final class BibleReadingFixture
         foreach ([
             [1, 'Genèse', 'genese', 3, 0],
             [19, 'Psaumes', 'psaumes', 150, 0],
-            [40, 'Matthieu', 'matthieu', 1, 1],
+            [40, 'Matthieu', 'matthieu', $withCitations ? 18 : 1, 1],
+            ...($withCitations ? [[43, 'Jean', 'jean', 1, 1]] : []),
             [65, 'Jude', 'jude', 1, 1],
         ] as [$id, $name, $identifier, $chapters, $testament]) {
             $db->table('bible_books_global')->insert([
@@ -50,6 +51,8 @@ final class BibleReadingFixture
             [1, 2, 1, "Texte fictif avec accent : été.\nSuite fictive."],
             [19, 1, 1, 'Texte fictif pour un psaume.'],
             [40, 1, 1, 'Texte fictif pour Matthieu.'],
+            ...($withCitations ? array_map(static fn ($n) => [40, 18, $n, 'Matthieu fictif ' . $n], range(20, 23)) : []),
+            ...($withCitations ? array_map(static fn ($n) => [43, 1, $n, 'Jean fictif ' . $n], range(1, 10)) : []),
             [65, 1, 1, 'Texte fictif pour Jude.'],
         ] as $index => [$book, $chapter, $verse, $text]) {
             $db->table('bible_verses')->insert([
@@ -78,7 +81,7 @@ final class BibleReadingFixture
             'licence' => 'Licence fictive', 'licence_url' => 'https://example.com/licence',
             'credit' => 'Éditeur fictif', 'source_sha256' => str_repeat('0', 64),
         ]);
-        $osis = [1 => 'Gen', 19 => 'Ps', 40 => 'Matt', 65 => 'Jude'];
+        $osis = [1 => 'Gen', 19 => 'Ps', 40 => 'Matt', 43 => 'John', 65 => 'Jude'];
         foreach ($db->table('bible_books_v')->orderBy('global_book_id')->get()->getResultArray() as $book) {
             $id = (int) $book['bible_book_id'];
             $db->table('bible_edition_books')->insert([
