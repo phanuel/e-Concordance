@@ -9,9 +9,10 @@ use CodeIgniter\Filters\DebugToolbar;
 use CodeIgniter\Filters\ForceHTTPS;
 use CodeIgniter\Filters\Honeypot;
 use CodeIgniter\Filters\InvalidChars;
-use CodeIgniter\Filters\PageCache;
 use CodeIgniter\Filters\PerformanceMetrics;
 use CodeIgniter\Filters\SecureHeaders;
+use App\Filters\Authenticated;
+use App\Filters\PrivateAwarePageCache;
 
 class Filters extends BaseFilters
 {
@@ -32,8 +33,9 @@ class Filters extends BaseFilters
         'secureheaders' => SecureHeaders::class,
         'cors'          => Cors::class,
         'forcehttps'    => ForceHTTPS::class,
-        'pagecache'     => PageCache::class,
+        'pagecache'     => PrivateAwarePageCache::class,
         'performance'   => PerformanceMetrics::class,
+        'auth'           => Authenticated::class,
     ];
 
     /**

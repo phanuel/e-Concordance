@@ -780,6 +780,147 @@ nav.page-pager {
     background: #fff1b8;
 }
 
+.study-tools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .6rem;
+    margin: 1rem 0;
+    padding: .8rem;
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    background: #f7fafb;
+}
+
+.study-tools form {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
+
+.study-tools p {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--muted);
+}
+
+.study-annotation {
+    border-radius: .12em;
+    background: linear-gradient(transparent 76%, #d4a72c 76%);
+    color: inherit;
+    text-decoration: none;
+    scroll-margin-top: 4rem;
+}
+
+.study-annotation:hover,
+.study-annotation:focus-visible {
+    background-color: #fff1b8;
+    outline: 2px solid #9a6f00;
+    outline-offset: 1px;
+}
+
+#study-note-dialog {
+    width: min(36rem, calc(100% - 2rem));
+    max-height: min(85vh, 48rem);
+    padding: 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: .7rem;
+}
+
+#study-note-dialog::backdrop {
+    background: rgb(20 30 35 / 55%);
+}
+
+#study-overlap-dialog {
+    width: min(28rem, calc(100% - 2rem));
+    max-height: min(80vh, 36rem);
+    padding: 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: .7rem;
+}
+
+#study-overlap-dialog::backdrop {
+    background: rgb(20 30 35 / 55%);
+}
+
+.study-excerpt-preview {
+    max-height: 8rem;
+    overflow: auto;
+    padding: .6rem .8rem;
+    border-left: 3px solid #d4a72c;
+    background: #f7fafb;
+}
+
+.study-annotation-overlap {
+    padding: 0;
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+}
+
+#study-note-dialog input,
+#study-note-dialog textarea,
+#study-note-dialog select {
+    width: 100%;
+}
+
+.dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem;
+}
+
+.study-index,
+.study-references {
+    padding-left: 1.5rem;
+}
+
+.study-index li,
+.study-references li {
+    margin: .75rem 0;
+}
+
+.study-count {
+    display: block;
+    color: var(--muted);
+    font-size: .9rem;
+}
+
+.study-references blockquote {
+    margin: .35rem 0 .75rem;
+    padding-left: .8rem;
+    border-left: 2px solid var(--line);
+    color: var(--muted);
+}
+
+.nav-logout {
+    display: inline-flex;
+    margin: 0;
+}
+
+.nav-logout button {
+    min-height: 2.75rem;
+    padding: .35rem .7rem;
+    border: 0;
+    background: transparent;
+    color: var(--link);
+}
+
+.button-danger {
+    border-color: #9c3d37;
+    background: #fff;
+    color: #842d28;
+}
+
+.honeypot {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
 .chapter-heading {
     font-size: .9em;
 }

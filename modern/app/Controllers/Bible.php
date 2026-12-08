@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Models\BibleRepository;
+use App\Models\StudyNoteRepository;
 use App\Libraries\OsisChapter;
 use CodeIgniter\Exceptions\PageNotFoundException;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -77,8 +78,18 @@ final class Bible extends BaseController
             ? 'bible/read'
             : 'bible/read/' . $identifier . '/' . $chapterNumber;
 
+        $studyUserId = session()->get('study_user_id');
+        $annotations = [];
+        $topics = [];
+        $isLoggedIn = is_int($studyUserId) || (is_string($studyUserId) && ctype_digit($studyUserId));
+        if ($isLoggedIn) {
+            $studyNotes = new StudyNoteRepository();
+            $annotations = $studyNotes->forChapter((int) $studyUserId, $edition, $identifier, $chapterNumber);
+            $topics = $studyNotes->topics((int) $studyUserId);
+        }
         return $this->response
             ->setHeader('X-Robots-Tag', 'noindex, nofollow')
+            ->setHeader('Cache-Control', $isLoggedIn ? 'private, no-store' : 'public')
             ->setBody(view('bible/read', [
                 'book' => $book,
                 'chapter' => $chapterNumber,
@@ -88,6 +99,8 @@ final class Bible extends BaseController
                 'chapterHtml' => (new OsisChapter($xml))->render(
                     'bible/read/' . $identifier . '/' . $chapterNumber, $targetVerse, $edition,
                 ),
+                'annotations' => $annotations, 'topics' => $topics,
+                'isLoggedIn' => $isLoggedIn,
                 'canonical' => $canonical . ($edition === config(\Config\BibleEditions::class)->defaultEdition
                     ? '' : '?' . http_build_query(['version' => $edition])),
             ]));

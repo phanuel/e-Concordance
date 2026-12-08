@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Filters;
+
+use CodeIgniter\Filters\FilterInterface;
+use CodeIgniter\HTTP\RequestInterface;
+use CodeIgniter\HTTP\ResponseInterface;
+
+final class Authenticated implements FilterInterface
+{
+    public function before(RequestInterface $request, $arguments = null)
+    {
+        if (! is_int(session()->get('study_user_id')) && ! ctype_digit((string) session()->get('study_user_id'))) {
+            return redirect()->to(site_url('account/login'));
+        }
+        return null;
+    }
+
+    public function after(RequestInterface $request, ResponseInterface $response, $arguments = null)
+    {
+    }
+}

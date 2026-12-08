@@ -25,6 +25,7 @@
                     'songs' => 'Cantiques',
                     'index/news' => 'Nouveautés',
                     'index/contact' => 'Contact',
+                    'notes' => 'Mon carnet',
                 ] as $path => $label): ?>
                     <?php
                     $current = uri_string();
@@ -32,6 +33,7 @@
                         '' => in_array($current, ['', 'index', 'index/index'], true),
                         'bible' => $current === 'bible' || str_starts_with($current, 'bible/'),
                         'songs' => $current === 'songs' || str_starts_with($current, 'songs/'),
+                        'notes' => $current === 'notes' || str_starts_with($current, 'notes/'),
                         default => $current === $path,
                     };
                     ?>

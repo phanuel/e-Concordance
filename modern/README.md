@@ -71,6 +71,38 @@ Le choix direct d'un chapitre ou d'un cantique reste accessible dans « Choisir 
 sans JavaScript. Les boutons indisponibles aux extrémités ne sont pas des liens.
 La pagination des recherches conserve les options sélectionnées.
 
+### Carnet d’étude personnel
+
+Le carnet est intégré au lecteur moderne : créer un compte puis se connecter
+permet d’annoter une sélection de texte, de créer des sujets, de relier plusieurs
+passages à un sujet et de rouvrir une note en cliquant sur son repère dans le
+chapitre. Les comptes, notes et passages sont isolés par identifiant utilisateur.
+Les coordonnées de passage utilisent le livre, le chapitre, les versets, les
+positions de caractères UTF-16 du texte rendu et l’identifiant d’édition ; elles ne
+dépendent pas des identifiants auto-incrémentés du corpus.
+
+Appliquer la migration avant d’ouvrir les routes du carnet :
+
+```sh
+php spark migrate
+```
+
+Le carnet offre un index des sujets, l’export JSON versionné
+`e-concordance-study-notes` et un export Markdown. Réimporter le même JSON
+n’ajoute pas de doublons ; les notes déjà présentes sont ignorées. Chaque requête
+de notes vérifie la session authentifiée et filtre les accès par propriétaire.
+Les formulaires de modification, création, suppression, connexion et import
+utilisent CSRF ; les mots de passe sont hachés et les tentatives de connexion et
+d’inscription sont limitées.
+
+Ce premier socle ne fournit pas encore la validation d’adresse e-mail, la
+récupération de mot de passe, la prévisualisation des conflits d’import ni la
+synchronisation hors ligne. Il doit être déployé uniquement avec HTTPS et une
+configuration de session sécurisée ; l’application CI2 historique n’est pas
+modifiée et ne donne pas accès à ces fonctions. Effectuer un export JSON avant
+toute opération de maintenance sur les tables `study_users`, `study_notes` et
+`study_note_passages`.
+
 Seules les balises HTML produites par le lecteur OSIS sont rendues ; les textes
 et les attributs sont échappés. Les accents et crochets sont conservés. La mise en évidence
 et le défilement du verset utilisent du JavaScript natif, sans jQuery.
