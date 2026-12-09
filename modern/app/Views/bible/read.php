@@ -12,7 +12,7 @@ $pager = [
 ];
 ?>
 <?= $this->section('content') ?>
-<div id="reader-shell" data-read-base="<?= esc(site_url('bible/read'), 'attr') ?>">
+<div id="reader-shell"<?= $notesVisible ? ' class="notes-on"' : '' ?> data-read-base="<?= esc(site_url('bible/read'), 'attr') ?>">
 <article id="reader-page" aria-label="Lecture biblique" data-offline-url="<?= esc($offlineUrl, 'attr') ?>"
          data-owner="<?= $isLoggedIn ? (int) session()->get('study_user_id') : '' ?>">
     <div class="reader-toolbar">
@@ -44,7 +44,7 @@ $pager = [
                 </label>
             </div>
             <details class="reader-options">
-                <summary>Notes</summary>
+                <summary>Carnet</summary>
                 <div>
                     <button type="button" id="new-study-topic">Créer un sujet</button>
                     <label>Sujets récents
@@ -62,11 +62,17 @@ $pager = [
                 </div>
             </details>
         <?php endif ?>
+        <div class="reader-display">
+        <?php if ($isLoggedIn): ?>
+            <button type="button" id="toggle-notes" role="switch" aria-checked="<?= $notesVisible ? 'true' : 'false' ?>"
+                    title="Afficher ou masquer les notes en marge et les passages annotés">Notes</button>
+        <?php endif ?>
         <form method="get" action="<?= esc(current_url(), 'attr') ?>" class="edition-picker" aria-label="Version de la Bible" autocomplete="off">
             <?php if (isset($verseSpec)): ?><input type="hidden" name="verses" value="<?= esc($verseSpec, 'attr') ?>"><?php endif ?>
             <?= view('bible/edition-select', ['editions' => $editions, 'edition' => $edition, 'hideLabel' => true]) ?>
             <noscript><button type="submit">Afficher</button></noscript>
         </form>
+        </div>
         <p id="reader-status" role="status"></p>
         <?php if ($isLoggedIn): ?><p id="study-selection-status" role="status"></p><?php endif ?>
     </div>

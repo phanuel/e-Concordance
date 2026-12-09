@@ -471,12 +471,39 @@ final class BibleReadingTest extends CIUnitTestCase
         libxml_clear_errors();
         $xpath = new \DOMXPath($dom);
         $toolbar = '//div[@class="reader-toolbar"]';
-        $form = $xpath->query($toolbar . '/form[@class="edition-picker"]')->item(0);
+        $form = $xpath->query($toolbar . '//form[@class="edition-picker"]')->item(0);
 
         $this->assertNotNull($form);
         $this->assertSame('1-2', $xpath->evaluate('string(input[@name="verses"]/@value)', $form));
         $this->assertSame('darby-revisee', $xpath->evaluate('string(.//select[@name="version"]/option[@selected]/@value)', $form));
         $this->assertSame(0, $xpath->query($toolbar . '//button[@type="submit"][not(ancestor::noscript)]')->length);
+    }
+
+    public function testReaderKeepsTheNoteMarginUnlessTheDeviceTurnedNotesOff(): void
+    {
+        $db = Database::connect('tests');
+        $db->transBegin();
+        $globals = service('superglobals');
+        try {
+            $owner = $this->addStudyUser('marge');
+            $state = function (array $session, ?string $cookie) use ($globals): array {
+                $cookie === null ? $globals->unsetCookie('reader_notes') : $globals->setCookie('reader_notes', $cookie);
+                $dom = new \DOMDocument();
+                libxml_use_internal_errors(true);
+                $dom->loadHTML('<?xml encoding="UTF-8">' . $this->withSession($session)->get('/bible/read/genese/1')->response()->getBody());
+                libxml_clear_errors();
+                $xpath = new \DOMXPath($dom);
+                return [$xpath->evaluate('string(//div[@id="reader-shell"]/@class)'),
+                    $xpath->evaluate('string(//div[@class="reader-toolbar"]//button[@id="toggle-notes"]/@aria-checked)')];
+            };
+
+            $this->assertSame(['notes-on', 'true'], $state(['study_user_id' => $owner], null));
+            $this->assertSame(['', 'false'], $state(['study_user_id' => $owner], 'off'));
+            $this->assertSame(['', ''], $state([], null));
+        } finally {
+            $globals->unsetCookie('reader_notes');
+            $db->transRollback();
+        }
     }
 
     public function testUnknownEditionIsNotFound(): void

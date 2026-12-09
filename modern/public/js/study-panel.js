@@ -156,7 +156,7 @@ import { renderCitations } from './study-citations.js';
     });
     document.addEventListener('click', (event) => {
         const target = event.target;
-        if (panel.hidden || panel.contains(target) || target.closest('[data-note-ids], .citation-marker, .study-citation, .margin-note button, #annotate-selection, #new-study-topic, #reader-topic, #finish-extended-selection')) return;
+        if (panel.hidden || panel.contains(target) || target.closest('[data-note-ids], .citation-marker, .study-citation, .margin-note button, #annotate-selection, #new-study-topic, #reader-topic, #finish-extended-selection, #toggle-notes')) return;
         // Selecting a reference or navigating the reader must not abandon an open editor.
         if (!form.hidden && (target.closest('#reader-jump, .edition-picker, .reader-toolbar a, .page-pager, .number-picker, .verse-number')
             || (note?.kind === 'highlight' && target.closest('.reader-options'))

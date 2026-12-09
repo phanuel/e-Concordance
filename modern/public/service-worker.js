@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'e-concordance-static-v11';
+const STATIC_CACHE = 'e-concordance-static-v13';
 const BIBLE_CACHE = 'e-concordance-bible-v1';
 const MAX_SAVED_CHAPTERS = 200;
 const STATIC_ASSETS = [

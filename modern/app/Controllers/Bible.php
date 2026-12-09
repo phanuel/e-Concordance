@@ -119,6 +119,7 @@ final class Bible extends BaseController
                 ),
                 'annotations' => $annotations, 'topics' => $topics, 'citations' => $citations, 'verseSpec' => $spec,
                 'isLoggedIn' => $isLoggedIn,
+                'notesVisible' => $isLoggedIn && $this->request->getCookie('reader_notes') !== 'off',
                 'canonical' => $canonical . ($edition === config(\Config\BibleEditions::class)->defaultEdition
                     ? '' : '?' . http_build_query(['version' => $edition])),
             ]));

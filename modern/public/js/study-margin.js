@@ -112,7 +112,6 @@ export function createStudyMargin(rail) {
                 observer.observe(element);
             }
             rail.append(fragment);
-            shell.classList.toggle('has-marginalia', entries.length > 0);
             observer.observe(panel);
             observer.observe(chapter);
             schedule();

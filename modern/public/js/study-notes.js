@@ -6,12 +6,14 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
     const margin = createStudyMargin(document.querySelector('#study-margin'));
     const key = 'study-note-extended-range';
     const notify = (type, detail) => document.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));
-    let rememberSelection;
+    let rememberSelection, showNotes;
+    const notesCookie = () => !/(?:^|;\s*)reader_notes=off(?:;|$)/.test(document.cookie);
     const init = () => {
         const page = document.querySelector('#reader-page');
         const chapter = page?.querySelector('.chapter');
         const data = page?.querySelector('#study-annotations');
         if (!chapter || !data) return;
+        const shell = page.closest('#reader-shell');
         const status = page.querySelector('#study-selection-status');
         const menu = page.querySelector('.reader-options');
         const topics = page.querySelector('#reader-topic');
@@ -124,7 +126,7 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         const displayRange = () => {
             cancel.hidden = !pending;
             finish.hidden = finishHighlight.hidden = !pending || pending.edition_id !== edition || pending.book_identifier !== book || number < pending.chapter;
-            if (pending) status.textContent = `Début : ${pending.book_name} ${pending.chapter}:${pending.start_verse}. Sélectionnez la fin, puis Notes → Terminer.`;
+            if (pending) status.textContent = `Début : ${pending.book_name} ${pending.chapter}:${pending.start_verse}. Sélectionnez la fin, puis Carnet → Terminer.`;
         };
         displayRange();
         const clearRange = (message = '') => {
@@ -173,8 +175,9 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         const render = () => {
             const anchors = new Map();
             const byVerse = new Map();
+            const notesOn = shell.classList.contains('notes-on');
             for (const item of annotations) {
-                if (item.edition_id !== edition || item.book_identifier !== book
+                if ((!notesOn && item.kind !== 'highlight') || item.edition_id !== edition || item.book_identifier !== book
                     || number < Number(item.chapter) || number > Number(item.end_chapter)) continue;
                 for (const [verse, parts] of spans) {
                     const firstChapter = number === Number(item.chapter), lastChapter = number === Number(item.end_chapter);
@@ -238,6 +241,24 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
             markActive();
         };
         render();
+        const toggle = page.querySelector('#toggle-notes');
+        showNotes = (on) => {
+            if (on === shell.classList.contains('notes-on')) return;
+            // Keep the verse at the top of the screen in place while the column width changes.
+            const top = page.querySelector('.reader-toolbar').getBoundingClientRect().bottom;
+            const verse = [...chapter.querySelectorAll('.verse-number')].find((v) => v.getBoundingClientRect().bottom > top);
+            const before = verse?.getBoundingClientRect().top;
+            shell.classList.toggle('notes-on', on);
+            toggle.setAttribute('aria-checked', String(on));
+            render();
+            if (verse) scrollBy(0, verse.getBoundingClientRect().top - before);
+        };
+        toggle.setAttribute('aria-checked', String(shell.classList.contains('notes-on')));
+        toggle.addEventListener('click', () => {
+            const on = toggle.getAttribute('aria-checked') !== 'true';
+            document.cookie = `reader_notes=off; path=/; SameSite=Lax; max-age=${on ? 0 : 400 * 86400}`;
+            showNotes(on);
+        });
         chapter.addEventListener('click', (event) => {
             const mark = event.target.closest('[data-note-ids]');
             if (!mark || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -275,6 +296,8 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         if (event.target.closest('.reader-toolbar, #study-panel')) rememberSelection?.();
     }, true);
     document.addEventListener('selectionchange', () => rememberSelection?.());
+    // A page restored from the history cache must follow a choice made meanwhile in another tab.
+    window.addEventListener('pageshow', (event) => { if (event.persisted) showNotes?.(notesCookie()); });
     document.addEventListener('reader:chapter', init);
     init();
 })();

@@ -84,18 +84,28 @@ chapitre. Les comptes, notes et passages sont isolés par identifiant utilisateu
 Les notes et sujets liés au chapitre apparaissent sans clic, en petits caractères
 dans la marge, à hauteur du passage. Les annotations proches s’empilent dans
 l’ordre du texte, avec leur numéro de verset. La marge utilise la largeur
-disponible et disparaît si le chapitre n’est pas annoté. Elle ne fait pas partie
+disponible et reste réservée même si le chapitre n’est pas annoté, pour que le
+texte ne change pas de place d’un chapitre à l’autre. Elle ne fait pas partie
 du texte biblique sélectionnable. Cliquer sur le passage annoté ou son titre en
 marge déplie la note ; cliquer à nouveau sur le passage ou en dehors de la note
 la referme. **Modifier** ouvre directement son éditeur. Sur téléphone,
 la marge reste à côté du texte pour lire ; seul l’éditeur passe en bas de l’écran
 pour laisser de la place à la saisie.
 
+L’interrupteur **Notes**, à droite de la barre de lecture, masque la marge, le
+soulignement des passages annotés et le bouton **Annoter** : le texte se recentre
+comme dans une lecture sans carnet. Les surlignages et les flèches **↗** restent
+visibles et ouvrent toujours la note ou le surlignage ; le texte se recentre à la
+fermeture. Le choix est propre à l’appareil (cookie `reader_notes=off`, absent
+quand les notes sont affichées) et appliqué dès le rendu de la page, sans
+décalage. Basculer conserve le verset affiché en haut de l’écran et ne ferme pas
+une note ou un éditeur ouvert.
+
 Après une sélection, **Annoter** ouvre l’éditeur. Le titre est facultatif, y
 compris pour les sujets : sans titre, l’index utilise le début du texte.
 Pour sauvegarder sans quitter
 le texte, utiliser **Enregistrer** ou `Ctrl+Entrée` (`Cmd+Entrée` sur Mac).
-Le menu **Notes** donne accès aux sujets et aux sélections
+Le menu **Carnet** donne accès aux sujets et aux sélections
 inter-chapitres. Pour relier un passage à un sujet existant, ouvrir le sujet,
 choisir **Modifier**, sélectionner le texte puis **Ajouter la sélection**.
 
@@ -120,7 +130,7 @@ un passage plus court ou plus long puis cliquer sur **Remplacer par la sélectio
 **Enregistrer** applique les changements au même surlignage ; **Annuler** laisse
 l’original intact. **Retirer le surlignage** le déplace dans la corbeille.
 En cas de chevauchement, le lecteur permet de choisir la note ou le surlignage.
-Pour traverser un chapitre, marquer le début dans **Notes**, sélectionner la fin
+Pour traverser un chapitre, marquer le début dans **Carnet**, sélectionner la fin
 puis choisir **Surligner jusqu’ici**. Si un surlignage est en cours de modification,
 cette sélection en remplace l’étendue après enregistrement.
 
