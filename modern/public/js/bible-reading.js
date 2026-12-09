@@ -8,7 +8,24 @@
     let page = shell.querySelector('#reader-page');
     let displayed = new URL(location.href);
     let load;
-    const init = () => { page.querySelector('#reader-jump').hidden = false; };
+    let keyed = null;
+    let pending = null;
+    const pickers = '#reader-jump, .edition-picker';
+    const fillChapters = (form, selected = 1) => {
+        const count = Number(form.elements.book.selectedOptions[0].dataset.count);
+        form.elements.chapter.replaceChildren(...Array.from({ length: count },
+            (_, i) => new Option(i + 1, i + 1, i + 1 === selected, i + 1 === selected)));
+    };
+    const restore = () => {
+        pending = null;
+        for (const form of page.querySelectorAll(pickers)) form.reset();
+        const jump = page.querySelector('#reader-jump');
+        fillChapters(jump, Number(page.querySelector('.chapter').dataset.chapter));
+    };
+    const init = () => {
+        pending = null;
+        page.querySelector('#reader-jump').hidden = false;
+    };
     init();
 
     const go = async (url, back = false) => {
@@ -47,20 +64,41 @@
         } catch (error) {
             if (request.signal.aborted) return;
             if (back) history.replaceState(null, '', displayed);
+            restore();
             status.textContent = error instanceof TypeError ? 'Passage non chargé. Vérifiez la connexion puis réessayez.' : error.message;
         }
     };
 
-    shell.addEventListener('change', (event) => {
-        const form = event.target.closest('#reader-jump');
-        if (!form) return;
-        if (event.target.name === 'book') {
-            const count = Number(event.target.selectedOptions[0].dataset.count);
-            form.elements.chapter.replaceChildren(...Array.from({ length: count }, (_, i) => new Option(i + 1, i + 1)));
-            if (count === 1) form.requestSubmit();
-            else form.elements.chapter.focus();
-        } else if (event.target.name === 'chapter') form.requestSubmit();
+    const commit = (form) => {
+        pending = null;
+        form.requestSubmit();
+    };
+    // Arrow keys and type-ahead change a closed select at each keystroke: wait for Enter or leaving the picker.
+    shell.addEventListener('keydown', (event) => {
+        const select = event.target;
+        if (!(select instanceof HTMLSelectElement) || !select.closest(pickers)) return;
+        if (event.key === 'Enter') {
+            if (pending === select.form) {
+                event.preventDefault();
+                commit(pending);
+            }
+        } else if (!event.altKey && !event.ctrlKey && !event.metaKey && (event.key.length === 1 || /^(Arrow|Page|Home|End)/.test(event.key))) {
+            keyed = select;
+            setTimeout(() => { if (keyed === select) keyed = null; }, 100);
+        }
     });
+    shell.addEventListener('change', (event) => {
+        const select = event.target;
+        const form = select.closest(pickers);
+        if (!form || !(select instanceof HTMLSelectElement)) return;
+        if (select.name === 'book') fillChapters(form);
+        if (keyed === select) pending = form;
+        else commit(form);
+    });
+    shell.addEventListener('focusout', (event) => {
+        if (pending?.contains(event.target) && !pending.contains(event.relatedTarget) && document.hasFocus()) commit(pending);
+    });
+    window.addEventListener('pageshow', (event) => { if (event.persisted) restore(); });
     shell.addEventListener('submit', (event) => {
         const form = event.target;
         if (form.id === 'reader-jump') {

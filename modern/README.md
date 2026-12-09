@@ -131,12 +131,19 @@ sans couleur utilisent le jaune. Pour mettre à jour une installation existante,
 sauvegarder le carnet puis appliquer la migration `AddHighlightColor` avant
 de servir cette version du lecteur.
 
-La barre de lecture permet de choisir directement le livre et le chapitre de
-l’édition courante. Quand le volet est ouvert, ces changements et les liens
-vers les passages associés conservent le brouillon en mémoire. Fermer un
+La barre de lecture occupe toute la largeur du lecteur. Elle permet de choisir
+directement le livre et le chapitre de l’édition courante, et la version à
+droite, sans bouton : un choix à la souris ou au toucher charge aussitôt le
+passage (un nouveau livre s’ouvre au chapitre 1). Au clavier, les flèches et la
+saisie de lettres ne chargent rien ; Entrée ou la sortie du champ valide le
+choix. Si le chargement échoue, les listes reviennent au passage affiché. Le
+changement de version conserve les versets ciblés. Quand le volet est ouvert,
+ces changements et les liens vers les passages associés conservent le
+brouillon en mémoire. Fermer un
 brouillon modifié ou le remplacer demande confirmation ; ce n’est pas une
 sauvegarde hors ligne. Sans JavaScript, l’index et les formulaires du carnet
-restent disponibles en pages classiques.
+restent disponibles en pages classiques, et la version se change avec le
+bouton « Afficher ».
 
 La requête privée du chapitre charge les aperçus (jusqu’à 240 caractères affichés)
 avec leurs ancres, sans requête par note. Le texte intégral est demandé à

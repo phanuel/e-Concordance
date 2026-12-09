@@ -16,7 +16,7 @@ $pager = [
 <article id="reader-page" aria-label="Lecture biblique" data-offline-url="<?= esc($offlineUrl, 'attr') ?>"
          data-owner="<?= $isLoggedIn ? (int) session()->get('study_user_id') : '' ?>">
     <div class="reader-toolbar">
-        <form id="reader-jump" aria-label="Rejoindre un passage" hidden>
+        <form id="reader-jump" aria-label="Rejoindre un passage" autocomplete="off" hidden>
             <label><span class="visually-hidden">Livre</span>
                 <select name="book">
                 <?php foreach ($books as $item): ?>
@@ -32,7 +32,6 @@ $pager = [
                 <?php endfor ?>
                 </select>
             </label>
-            <button type="submit">Aller</button>
         </form>
         <?php if ($pager['previousUrl'] !== null): ?><a href="<?= esc($pager['previousUrl'], 'attr') ?>" aria-label="Chapitre précédent">←</a><?php endif ?>
         <?php if ($pager['nextUrl'] !== null): ?><a href="<?= esc($pager['nextUrl'], 'attr') ?>" aria-label="Chapitre suivant">→</a><?php endif ?>
@@ -63,9 +62,15 @@ $pager = [
                 </div>
             </details>
         <?php endif ?>
+        <form method="get" action="<?= esc(current_url(), 'attr') ?>" class="edition-picker" aria-label="Version de la Bible" autocomplete="off">
+            <?php if (isset($verseSpec)): ?><input type="hidden" name="verses" value="<?= esc($verseSpec, 'attr') ?>"><?php endif ?>
+            <?= view('bible/edition-select', ['editions' => $editions, 'edition' => $edition, 'hideLabel' => true]) ?>
+            <noscript><button type="submit">Afficher</button></noscript>
+        </form>
         <p id="reader-status" role="status"></p>
         <?php if ($isLoggedIn): ?><p id="study-selection-status" role="status"></p><?php endif ?>
     </div>
+    <div class="reader-column">
     <h1 tabindex="-1"><?= esc($title) ?></h1>
     <?php if ($chapter === 1): ?><p class="chapter-heading"><?= esc($book['complete_name']) ?></p><?php endif ?>
     <?php if ($isLoggedIn): ?>
@@ -103,7 +108,8 @@ $pager = [
         <a href="<?= esc(BibleRepository::url('bible', $edition), 'attr') ?>">Index des livres</a>
         <a href="<?= esc(BibleRepository::url('bible/search', $edition), 'attr') ?>">Rechercher dans la Bible</a>
     </nav>
-    <?= view('bible/edition', compact('edition', 'editions', 'editionInfo')) ?>
+    <?= view('bible/credit', ['editionInfo' => $editionInfo]) ?>
+    </div>
 </article>
 </div>
 <section class="offline-tools" aria-label="Lecture hors ligne">

@@ -462,6 +462,23 @@ final class BibleReadingTest extends CIUnitTestCase
         $this->assertStringContainsString(esc(BibleRepository::url('bible/read/genese', 'darby-revisee'), 'attr'), $index);
     }
 
+    public function testReaderToolbarSwitchesEditionWithoutButtonAndKeepsTargetedVerses(): void
+    {
+        $body = $this->get('/bible/read/genese/1/1?verses=1-2&version=darby-revisee')->response()->getBody();
+        $dom = new \DOMDocument();
+        libxml_use_internal_errors(true);
+        $dom->loadHTML('<?xml encoding="UTF-8">' . $body);
+        libxml_clear_errors();
+        $xpath = new \DOMXPath($dom);
+        $toolbar = '//div[@class="reader-toolbar"]';
+        $form = $xpath->query($toolbar . '/form[@class="edition-picker"]')->item(0);
+
+        $this->assertNotNull($form);
+        $this->assertSame('1-2', $xpath->evaluate('string(input[@name="verses"]/@value)', $form));
+        $this->assertSame('darby-revisee', $xpath->evaluate('string(.//select[@name="version"]/option[@selected]/@value)', $form));
+        $this->assertSame(0, $xpath->query($toolbar . '//button[@type="submit"][not(ancestor::noscript)]')->length);
+    }
+
     public function testUnknownEditionIsNotFound(): void
     {
         $this->expectException(PageNotFoundException::class);
