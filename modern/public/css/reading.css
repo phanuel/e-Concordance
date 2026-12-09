@@ -894,7 +894,11 @@ main:has(#reader-shell) { width: min(96%, 96rem); }
 }
 .margin-note button:hover, .margin-note button:focus-visible { text-decoration: underline; }
 .margin-note .margin-title { font-weight: 650; color: var(--ink); }
-.margin-note .margin-edit { display: block; font-size: .92em; min-height: 1.5rem; }
+.margin-note .margin-edit { display: inline-flex; align-items: center; justify-content: center; min-width: 2.75rem; min-height: 2.75rem; }
+.margin-edit svg, .icon-button svg {
+    width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
 .margin-note p {
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6;
     overflow: hidden; max-width: 62ch; margin: .15em 0; white-space: pre-line;
@@ -907,6 +911,10 @@ main:has(#reader-shell) { width: min(96%, 96rem); }
 }
 .panel-top { position: sticky; top: 0; z-index: 1; justify-content: space-between; padding: .3rem 0; background: #fffdf8; border-bottom: 1px solid var(--line); }
 #study-panel button { max-width: 100%; min-height: 1.8rem; padding: .15rem .4rem; }
+#study-panel .icon-button:not([hidden]) {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 2.75rem; min-height: 2.75rem; padding: .4rem;
+}
 #study-panel h2 { font-size: 1.12em; margin: .45rem 0; }
 #study-panel h3 { font-size: 1em; }
 #study-body { white-space: pre-wrap; }

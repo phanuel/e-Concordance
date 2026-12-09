@@ -506,6 +506,38 @@ final class BibleReadingTest extends CIUnitTestCase
         }
     }
 
+    public function testReaderNoteActionsHaveAccessibleIconButtons(): void
+    {
+        $db = Database::connect('tests');
+        $db->transBegin();
+        try {
+            $owner = $this->addStudyUser('icons');
+            $body = $this->withSession(['study_user_id' => $owner])->get('/bible/read/genese/1')->response()->getBody();
+            $dom = new \DOMDocument();
+            libxml_use_internal_errors(true);
+            $dom->loadHTML('<?xml encoding="UTF-8">' . $body);
+            libxml_clear_errors();
+            $xpath = new \DOMXPath($dom);
+            foreach ([
+                'close-study-note' => 'Refermer le volet',
+                'edit-study-note' => 'Modifier',
+                'trash-study-note' => 'Mettre à la corbeille',
+                'cancel-note-edit' => 'Annuler',
+                'add-topic-passage' => 'Ajouter la sélection à ce sujet',
+                'remove-highlight' => 'Retirer le surlignage',
+            ] as $id => $label) {
+                $button = $xpath->query('//button[@id="' . $id . '"]')->item(0);
+                $this->assertNotNull($button);
+                $this->assertSame($label, $button->getAttribute('aria-label'));
+                $this->assertSame($label, $button->getAttribute('title'));
+                $this->assertSame(1, $xpath->query('./svg[@aria-hidden="true"]', $button)->length);
+            }
+            $this->assertSame(1, $xpath->query('//form[@id="study-editor"]//button[@type="submit"][@aria-label="Enregistrer"]/svg[@aria-hidden="true"]')->length);
+        } finally {
+            $db->transRollback();
+        }
+    }
+
     public function testUnknownEditionIsNotFound(): void
     {
         $this->expectException(PageNotFoundException::class);

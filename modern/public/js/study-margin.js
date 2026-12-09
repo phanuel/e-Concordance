@@ -98,7 +98,8 @@ export function createStudyMargin(rail) {
                 const edit = document.createElement('button');
                 edit.type = 'button';
                 edit.className = 'margin-edit';
-                edit.textContent = 'Modifier';
+                edit.append(panel.querySelector('#edit-study-note svg').cloneNode(true));
+                edit.title = 'Modifier';
                 edit.setAttribute('aria-label', `Modifier : ${note.label}, verset ${verse}`);
                 for (const button of [title, edit]) {
                     button.setAttribute('aria-controls', 'study-panel');
@@ -106,7 +107,7 @@ export function createStudyMargin(rail) {
                         detail: { uuid: note.note_uuid, anchor, trigger: button, editing: button === edit }, cancelable: true,
                     })));
                 }
-                element.append(ref, title, body, edit);
+                element.append(ref, title, edit, body);
                 fragment.append(element);
                 entries.push({ element, anchor, verse, uuid: note.note_uuid });
                 observer.observe(element);

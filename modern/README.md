@@ -88,7 +88,10 @@ disponible et reste réservée même si le chapitre n’est pas annoté, pour qu
 texte ne change pas de place d’un chapitre à l’autre. Elle ne fait pas partie
 du texte biblique sélectionnable. Cliquer sur le passage annoté ou son titre en
 marge déplie la note ; cliquer à nouveau sur le passage ou en dehors de la note
-la referme. **Modifier** ouvre directement son éditeur. Sur téléphone,
+la referme. L’icône crayon ouvre directement son éditeur. Les actions du volet
+utilisent des icônes avec leur nom accessible et une infobulle : fermer ou
+annuler (croix), modifier (crayon), enregistrer (disquette), ajouter ou remplacer
+une sélection (plus), et retirer (corbeille). Sur téléphone,
 la marge reste à côté du texte pour lire ; seul l’éditeur passe en bas de l’écran
 pour laisser de la place à la saisie.
 
