@@ -92,7 +92,8 @@ la referme. **Modifier** ouvre directement son éditeur. Sur téléphone,
 la marge reste à côté du texte pour lire ; seul l’éditeur passe en bas de l’écran
 pour laisser de la place à la saisie.
 
-L’interrupteur **Notes**, à droite de la barre de lecture, masque la marge, le
+L’interrupteur **Notes**, à droite de la barre de lecture (dans **Options** sur
+mobile), masque la marge, le
 soulignement des passages annotés et le bouton **Annoter** : le texte se recentre
 comme dans une lecture sans carnet. Les surlignages et les flèches **↗** restent
 visibles et ouvrent toujours la note ou le surlignage ; le texte se recentre à la
@@ -105,7 +106,7 @@ Après une sélection, **Annoter** ouvre l’éditeur. Le titre est facultatif, 
 compris pour les sujets : sans titre, l’index utilise le début du texte.
 Pour sauvegarder sans quitter
 le texte, utiliser **Enregistrer** ou `Ctrl+Entrée` (`Cmd+Entrée` sur Mac).
-Le menu **Carnet** donne accès aux sujets et aux sélections
+Le menu **Carnet** (**Options** sur mobile) donne accès aux sujets et aux sélections
 inter-chapitres. Pour relier un passage à un sujet existant, ouvrir le sujet,
 choisir **Modifier**, sélectionner le texte puis **Ajouter la sélection**.
 
@@ -130,7 +131,7 @@ un passage plus court ou plus long puis cliquer sur **Remplacer par la sélectio
 **Enregistrer** applique les changements au même surlignage ; **Annuler** laisse
 l’original intact. **Retirer le surlignage** le déplace dans la corbeille.
 En cas de chevauchement, le lecteur permet de choisir la note ou le surlignage.
-Pour traverser un chapitre, marquer le début dans **Carnet**, sélectionner la fin
+Pour traverser un chapitre, marquer le début dans le menu de lecture, sélectionner la fin
 puis choisir **Surligner jusqu’ici**. Si un surlignage est en cours de modification,
 cette sélection en remplace l’étendue après enregistrement.
 
@@ -141,9 +142,10 @@ sans couleur utilisent le jaune. Pour mettre à jour une installation existante,
 sauvegarder le carnet puis appliquer la migration `AddHighlightColor` avant
 de servir cette version du lecteur.
 
-La barre de lecture occupe toute la largeur du lecteur. Elle permet de choisir
-directement le livre et le chapitre de l’édition courante, et la version à
-droite, sans bouton : un choix à la souris ou au toucher charge aussitôt le
+La barre de lecture permet de choisir directement le livre, le chapitre et la
+version. Sur mobile, seuls le livre, le chapitre et les flèches restent visibles ;
+le menu **Options** regroupe la version et, si l’utilisateur est connecté, les
+outils du carnet. Un choix à la souris ou au toucher charge aussitôt le
 passage (un nouveau livre s’ouvre au chapitre 1). Au clavier, les flèches et la
 saisie de lettres ne chargent rien ; Entrée ou la sortie du champ valide le
 choix. Si le chargement échoue, les listes reviennent au passage affiché. Le

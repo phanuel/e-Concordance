@@ -89,7 +89,8 @@ final class OsisChapterTest extends CIUnitTestCase
             . '<verse sID="Gen.1.2" osisID="Gen.1.2" n="2"/>Suite fictive.<verse eID="Gen.1.2"/></p>');
         $this->assertSame([1 => 'Texte fictif.', 2 => 'Suite fictive.'], $chapter->verses());
         $html = $chapter->render('bible/read/genese/1', [2], 'darby-revisee');
-        $this->assertSame(2, substr_count($html, '<p'));
+        $this->assertSame(1, substr_count($html, '<p'));
+        $this->assertStringNotContainsString('Chapitre 1', $html);
         $this->assertStringContainsString('<em><span data-verse="1">fictif</span></em>', $html);
         $this->assertStringContainsString('id="verse2" class="verse selected verse-number"', $html);
         $this->assertStringContainsString(esc(\App\Models\BibleRepository::url('bible/read/genese/1/2', 'darby-revisee'), 'attr'), $html);

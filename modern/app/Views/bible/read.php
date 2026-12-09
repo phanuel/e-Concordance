@@ -43,9 +43,11 @@ $pager = [
                     <select id="highlight-color"><?= view('study-notes/color-options') ?></select>
                 </label>
             </div>
-            <details class="reader-options">
-                <summary>Carnet</summary>
-                <div>
+        <?php endif ?>
+        <details class="reader-options"<?= $isLoggedIn ? '' : ' hidden' ?>>
+            <summary><span class="reader-options-desktop">Carnet</span><span class="reader-options-mobile">Options</span></summary>
+            <div>
+                <?php if ($isLoggedIn): ?>
                     <button type="button" id="new-study-topic">Créer un sujet</button>
                     <label>Sujets récents
                         <select id="reader-topic"><option value="">Ouvrir un sujet…</option>
@@ -59,9 +61,9 @@ $pager = [
                     <button type="button" id="highlight-extended-selection" hidden>Surligner jusqu’ici</button>
                     <button type="button" id="cancel-extended-selection" hidden>Annuler le passage étendu</button>
                     <a href="<?= esc(site_url('notes'), 'attr') ?>">Index du carnet</a>
-                </div>
-            </details>
-        <?php endif ?>
+                <?php endif ?>
+            </div>
+        </details>
         <div class="reader-display">
         <?php if ($isLoggedIn): ?>
             <button type="button" id="toggle-notes" role="switch" aria-checked="<?= $notesVisible ? 'true' : 'false' ?>"

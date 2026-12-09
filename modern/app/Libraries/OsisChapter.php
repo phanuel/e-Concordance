@@ -17,7 +17,6 @@ final class OsisChapter
     private array $texts = [];
     private array $notes = [];
     private bool $inNote = false;
-    private bool $inChapterTitle = false;
     private string $path = '';
     private array $targets = [];
     private string $edition = 'darby';
@@ -163,7 +162,6 @@ final class OsisChapter
         $this->texts = [];
         $this->notes = [];
         $this->inNote = false;
-        $this->inChapterTitle = false;
         $this->path = $chapterPath;
         $this->targets = array_fill_keys($targets, true);
         $this->edition = $edition;
@@ -196,7 +194,7 @@ final class OsisChapter
     {
         if ($node->nodeType === XML_TEXT_NODE || $node->nodeType === XML_CDATA_SECTION_NODE) {
             $text = $node->textContent;
-            if (! $this->inNote && ! $this->inChapterTitle) {
+            if (! $this->inNote) {
                 $this->texts[$this->number] = ($this->texts[$this->number] ?? '') . $text;
             }
             $html = esc($text);
@@ -270,16 +268,17 @@ final class OsisChapter
             return '<p class="psalm-title">' . $this->children($node) . '</p>';
         }
         if ($tag === 'title') {
-            $this->inChapterTitle = $node->getAttribute('type') === 'chapter';
+            if ($node->getAttribute('type') === 'chapter') {
+                return '';
+            }
             $html = '<p class="chapter-heading">' . $this->children($node) . '</p>';
-            $this->inChapterTitle = false;
             return $html;
         }
         if ($tag === 'reference') {
             return '<span class="bible-reference">' . $this->children($node) . '</span>';
         }
         if ($tag === 'm') {
-            if (! $this->inNote && ! $this->inChapterTitle) {
+            if (! $this->inNote) {
                 $this->texts[$this->number] = ($this->texts[$this->number] ?? '') . "\n";
             }
             return '<br>' . $this->children($node);
@@ -291,7 +290,7 @@ final class OsisChapter
             default => throw new RuntimeException('Unsupported OSIS element: ' . $tag),
         };
         $html = $open . $this->children($node) . $close;
-        if (! $this->inNote && ! $this->inChapterTitle) {
+        if (! $this->inNote) {
             $this->texts[$this->number] = ($this->texts[$this->number] ?? '') . "\n";
         }
         return $html;

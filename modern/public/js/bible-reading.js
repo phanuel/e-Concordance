@@ -11,6 +11,22 @@
     let keyed = null;
     let pending = null;
     const pickers = '#reader-jump, .edition-picker';
+    const compact = matchMedia('(max-width: 48rem)');
+    const layoutToolbar = () => {
+        const menu = page.querySelector('.reader-options');
+        if (!menu) return; // Previously saved offline chapters have the old toolbar markup.
+        const display = page.querySelector('.reader-display');
+        const studyTools = page.querySelectorAll('#annotate-selection, .highlight-tools');
+        menu.parentElement.classList.toggle('reader-toolbar-compact', compact.matches);
+        menu.open = false;
+        menu.hidden = !compact.matches && !studyTools.length;
+        if (compact.matches) {
+            menu.querySelector('div').prepend(display, ...studyTools);
+        } else {
+            menu.before(...studyTools);
+            menu.after(display);
+        }
+    };
     const fillChapters = (form, selected = 1) => {
         const count = Number(form.elements.book.selectedOptions[0].dataset.count);
         form.elements.chapter.replaceChildren(...Array.from({ length: count },
@@ -25,8 +41,10 @@
     const init = () => {
         pending = null;
         page.querySelector('#reader-jump').hidden = false;
+        layoutToolbar();
     };
     init();
+    compact.addEventListener('change', layoutToolbar);
 
     const go = async (url, back = false) => {
         if (!back && (!panel || panel.hidden)) {

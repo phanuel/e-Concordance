@@ -126,7 +126,7 @@ import { appendPassage, samePassage, studyRequest } from './study-request.js';
         const displayRange = () => {
             cancel.hidden = !pending;
             finish.hidden = finishHighlight.hidden = !pending || pending.edition_id !== edition || pending.book_identifier !== book || number < pending.chapter;
-            if (pending) status.textContent = `Début : ${pending.book_name} ${pending.chapter}:${pending.start_verse}. Sélectionnez la fin, puis Carnet → Terminer.`;
+            if (pending) status.textContent = `Début : ${pending.book_name} ${pending.chapter}:${pending.start_verse}. Sélectionnez la fin, puis choisissez « Terminer » dans le menu de lecture.`;
         };
         displayRange();
         const clearRange = (message = '') => {

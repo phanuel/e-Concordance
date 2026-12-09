@@ -848,6 +848,19 @@ main:has(#reader-shell) { width: min(96%, 96rem); }
 .reader-toolbar p, #panel-status { margin: 0; font-size: .88rem; }
 .reader-toolbar p:not(:empty) { flex-basis: 100%; }
 .reader-toolbar p:empty, #panel-status:empty { display: none; }
+.reader-options-mobile, .reader-toolbar-compact .reader-options-desktop { display: none; }
+.reader-toolbar-compact {
+    display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: .2rem; padding: .25rem;
+}
+.reader-toolbar-compact #reader-jump { flex-wrap: nowrap; gap: .2rem; }
+.reader-toolbar-compact #reader-jump label:first-child { flex: 1; min-width: 0; }
+.reader-toolbar-compact #reader-jump select[name="book"] { max-width: none; }
+.reader-toolbar-compact > a { min-width: 2.4rem; padding-inline: .3rem; }
+.reader-toolbar-compact summary { padding-inline: .3rem; font-size: .9rem; }
+.reader-toolbar-compact .reader-options-mobile { display: inline; }
+.reader-toolbar-compact .reader-options > div { inset-block-start: 100%; }
+.reader-toolbar-compact .reader-display { justify-content: flex-start; margin: 0; }
+.reader-toolbar-compact p { grid-column: 1 / -1; }
 #study-margin { display: none; }
 #reader-shell:is(.notes-on, .with-note) .chapter-spread {
     --spread: minmax(0, min(66%, 54rem)) minmax(0, 1fr);
